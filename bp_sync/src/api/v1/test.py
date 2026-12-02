@@ -27,7 +27,7 @@ async def test_deal(
     deal_client: DealClient = Depends(get_deal_client_dep),
 ) -> JSONResponse:
 
-    deal_id = 56661
+    deal_id = 77429
 
     result = await deal_client.handle_deal(deal_id)
 
