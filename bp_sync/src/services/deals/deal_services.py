@@ -207,6 +207,13 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
                     error=error_msg,
                 )
 
+            if deal_b24.category_id == 1:
+                result = await self._handle_deal_alt(deal_b24, deal_db, changes)
+                if not result:
+                    logger.warning(f"Deal {external_id} processing returned False")
+                    return None
+                return True
+
             if deal_b24.category_id != 0:
                 error_msg = (
                     f"Deal with id={external_id} not in the main funnel"
@@ -242,6 +249,41 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
             self.data_provider.clear_cache()
             self.update_tracker.reset()
             logger.info(f"Finished processing deal {external_id}")
+
+    async def _handle_deal_alt(
+        self,
+        deal_b24: DealCreate,
+        deal_db: DealCreate | None,
+        changes: dict[str, dict[str, Any]] | None,
+    ) -> bool | None:
+        """Обработка сделки в альтернативной воронке"""
+        logger.debug(f"Handling deal {deal_b24.external_id}")
+
+        try:
+            invoice = await self.data_provider.get_invoice_data(deal_b24)
+            if invoice is None:
+                logger.info(f"Deal {deal_b24.external_id} has no invoice")
+                await self._check_update_products(deal_b24, deal_b24.external_id)
+                if deal_b24.stage_id != "C1:FINAL_INVOICE":
+                    return True
+                contract_handler = self.stage_handler.contract_handler
+                contract_success = await contract_handler.process_contracts(deal_b24)
+                if not contract_success:
+                    deal_update = DealUpdate()
+                    deal_update.external_id = deal_b24.external_id
+                    deal_update.stage_id = "C1:EXECUTING"
+                    await self._bitrix_client.update(deal_update)
+                return contract_success    
+            else:
+                logger.info(f"Deal {deal_b24.external_id} has invoice")
+                return await self.deal_with_invoice_handler.handle_deal_with_invoice(
+                            deal_b24, deal_db, invoice, changes
+                        )
+        except Exception as e:
+            logger.error(
+                f"Error processing deal {deal_b24:external_id}: {str(e)}"
+            )
+            raise
 
     async def _handle_deal(
         self,

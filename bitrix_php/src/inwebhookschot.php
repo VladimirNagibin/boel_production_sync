@@ -381,7 +381,7 @@ if (array_key_exists('error', $res)) {
             }
         } else {
             // Проверка стадии
-            if ($id_stadia == 'FINAL_INVOICE') {
+            if (($id_stadia == 'FINAL_INVOICE') or ($id_stadia == 'C1:FINAL_INVOICE')) {
                 //Создать новый счёт
                 $flag_new_invoice = 1;
 
