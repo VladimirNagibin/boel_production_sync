@@ -281,7 +281,7 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
                         )
         except Exception as e:
             logger.error(
-                f"Error processing deal {deal_b24:external_id}: {str(e)}"
+                f"Error processing deal {deal_b24.external_id}: {e!s}"
             )
             raise
 
@@ -319,7 +319,7 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
                 )
         except Exception as e:
             logger.error(
-                f"Error processing deal {deal_b24:external_id}: {str(e)}"
+                f"Error processing deal {deal_b24.external_id}: {e!s}"
             )
             raise
 
