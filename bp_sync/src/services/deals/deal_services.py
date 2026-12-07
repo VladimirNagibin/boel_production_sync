@@ -269,13 +269,16 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
                 contract_handler = self.stage_handler.contract_handler
                 contract_success = await contract_handler.process_contracts(deal_b24)
                 products = await self.data_provider.get_products_data()
+                if not contract_success:
+                    await self._send_message_unavailable_stage(5, 4, deal_b24) 
+                if not (products and products.count_products > 0):
+                    await self._send_message_unavailable_stage(3, 2, deal_b24) 
                 if (not (products and products.count_products > 0)) or (not contract_success):
                     deal_update = DealUpdate()
                     deal_update.external_id = deal_b24.external_id
                     deal_update.stage_id = "C1:EXECUTING"
                     await self._bitrix_client.update(deal_update)
-                    await self._send_message_unavailable_stage(3, 4, deal_b24)
-                return contract_success    
+                return (contract_success and products and products.count_products > 0)   
             else:
                 logger.info(f"Deal {deal_b24.external_id} has invoice")
                 invoice_success = await self.deal_with_invoice_handler.handle_deal_with_invoice_alt(
