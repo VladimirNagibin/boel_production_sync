@@ -77,7 +77,7 @@ CONDITION_MOVING_STAGE = {
         "Для перехода на стадию ВЫСТАВЛЕНИЕ СЧЁТА должно быть наличие "
         "договора с компанией по фирме отгрузки. "
         "Исключения: Отгрузка по Системам - договор не требуется. "
-        "Предоплата по ИП Воробьёву - используется счет-оферта без заключения "
+        "Предоплата по ИП Гузикову - используется счет-оферта без заключения "
         "договора."
     ),
 }
@@ -273,12 +273,18 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
                     deal_update.external_id = deal_b24.external_id
                     deal_update.stage_id = "C1:EXECUTING"
                     await self._bitrix_client.update(deal_update)
+                    await self._send_message_unavailable_stage(4, 5, deal_b24)
                 return contract_success    
             else:
                 logger.info(f"Deal {deal_b24.external_id} has invoice")
-                return await self.deal_with_invoice_handler.handle_deal_with_invoice(
+                invoice_success = await self.deal_with_invoice_handler.handle_deal_with_invoice_alt(
                             deal_b24, deal_db, invoice, changes
                         )
+                if self.update_tracker.has_changes():
+                    deal_update = self.update_tracker.get_deal_update()
+                    # Обновляем данные в Bitrix24
+                    await self.bitrix_client.update(deal_update)
+                return invoice_success
         except Exception as e:
             logger.error(
                 f"Error processing deal {deal_b24.external_id}: {e!s}"
