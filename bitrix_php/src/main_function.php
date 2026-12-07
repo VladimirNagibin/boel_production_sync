@@ -1503,6 +1503,7 @@ class Bitrix_help
         11827 => 735295,
         11717 => 735489,
         15393 => 735491,
+        13061 => 740061,
     );
         if (array_key_exists($idUser,$idDiskUserArray)){
         $idDisk = $idDiskUserArray[$idUser];
