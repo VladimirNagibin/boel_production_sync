@@ -1381,6 +1381,54 @@ class Bitrix_help
         }
         return $result21; //
     }
+    public static function checkInvoiceProducts($product_rows_array1, $id1, $deal_category_id1)
+    {
+        $changes = false;
+        if ($deal_category_id1 != 1) { // проверка в альт воронке 
+            return $changes;
+        }  
+
+        self::send_message(171, "START " . $id1);   
+        // $productFile = $_SERVER['DOCUMENT_ROOT'] . '/ftp_bitrix/ProductCode.txt';
+        // $productCode = file($productFile);
+        // foreach ($productCode as &$value) {
+        //     $value = trim($value);
+        // }
+        // unset($value); 
+        // $i = 0; 
+        // $zapros = 'crm.item.productrow.set';
+        // $parametr = 'ownerType=SI&ownerId=' . $id1;
+        // for ($nom = 0; $nom < count($product_rows_array1); $nom++) {
+        //     $product_id = $product_rows_array1[$nom][PRODUCT_ID]; 
+        //     $product_name = $product_rows_array1[$nom]['PRODUCT_NAME'];
+        //     if (!empty($product_id)) {     
+        //         $parameterProduct = 'id=' . $product_id;
+        //         $resultProduct = self::request('catalog.product.get', $parameterProduct);
+        //         $iblock_code = $resultProduct['result']['product']['iblockId'];
+        //         $ext_code = trim($resultProduct['result']['product']['xmlId']);
+        //         // $parentCode = trim($resultProduct['result']['product']['property103']['value']);
+        //         if (($iblock_code == 25) and (in_array($ext_code, $productCode))) {
+        //             $parametr = $parametr . '&productRows[' . $i . '][ownerId]=' . $id1 . '&productRows[' . $i . '][ownerType]=SI';
+        //             $parametr = $parametr . '&productRows[' . $i . '][productId]=' . $product_rows_array1[$nom][PRODUCT_ID] . '&productRows[' . $i . '][quantity]=' . $product_rows_array1[$nom][QUANTITY] . '&productRows[' . $i . '][price]=' . $product_rows_array1[$nom][PRICE] . '&productRows[' . $i . '][taxRate]=' . $product_rows_array1[$nom][TAX_RATE];
+        //             $parametr = $parametr . '&productRows[' . $i . '][taxIncluded]=' . $product_rows_array1[$nom][TAX_INCLUDED] . '&productRows[' . $i . '][measureCode]=' . $product_rows_array1[$nom][MEASURE_CODE] . '&productRows[' . $i . '][measureName]=' . $product_rows_array1[$nom][MEASURE_NAME];
+        //             $parametr = $parametr . '&productRows[' . $i . '][productName]=' . $product_rows_array1[$nom][PRODUCT_NAME] . '&productRows[' . $i . '][customized]=' . $product_rows_array1[$nom][CUSTOMIZED];
+        //             $parametr = $parametr . '&productRows[' . $i . '][priceExclusive]=' . $product_rows_array1[$nom][PRICE_EXCLUSIVE] . '&productRows[' . $i . '][priceNetto]=' . $product_rows_array1[$nom][PRICE_NETTO];
+        //             $parametr = $parametr . '&productRows[' . $i . '][priceBrutto]=' . $product_rows_array1[$nom][PRICE_BRUTTO] . '&productRows[' . $i . '][discountTypeId]=' . $product_rows_array1[$nom][DISCOUNT_TYPE_ID];
+        //             $parametr = $parametr . '&productRows[' . $i . '][discountRate]=' . $product_rows_array1[$nom][DISCOUNT_RATE] . '&productRows[' . $i . '][discountSum]=' . $product_rows_array1[$nom][DISCOUNT_SUM];
+        //             $i++;
+        //         } else {
+        //             $changes = true; 
+        //         }
+        //     } else {
+        //         $changes = true; 
+        //     }
+
+        // }
+        // if ($changes) {
+        //     $res = self::request($zapros, $parametr);
+        // }
+        return $changes;
+    }
     public static function checkCloseDeal($idDeal)
     {
         return true;
@@ -1503,6 +1551,7 @@ class Bitrix_help
         11827 => 735295,
         11717 => 735489,
         15393 => 735491,
+        13061 => 740061,
     );
         if (array_key_exists($idUser,$idDiskUserArray)){
         $idDisk = $idDiskUserArray[$idUser];

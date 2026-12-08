@@ -116,6 +116,7 @@ if (count($res_arr) > 0) {
          * $tec_stage_id     = $res[UF_CRM_1632738604];    // Текущая стадия
          */
         $inv_stage_id       = $res['STAGE_ID'];
+        $deal_category_id   = $res['CATEGORY_ID'];
         $deal_check_respit  = $res['UF_CRM_60D2AFAEB32CC']; // Разрешение на отгрузку: Да = 1; Нет = 0
         $inv_srok_opl       = $res['UF_CRM_1632738230']; // Срок оплаты счёта: Дата
         $inv_srok_opl       = substr($inv_srok_opl, 0, 10); // Оставляем только дату
@@ -132,6 +133,12 @@ if (count($res_arr) > 0) {
         $name_deal          = $res['TITLE'];
         $paymemtTerm        = $res['UF_CRM_1656582798']; // Отсрочка
         $expert             = $res['UF_CRM_1655618547']; // Эксперт
+
+        // send_message(171, 'Счёт START !!! ' . $id);
+        if (Bitrix_help::checkInvoiceProducts($product_rows_array, $id, $deal_category_id)) {
+            exit();   
+        } 
+
         /**
          *
          * Данные из счёта :
