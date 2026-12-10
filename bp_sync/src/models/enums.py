@@ -302,16 +302,16 @@ class MarketplaceEnum(StrEnum):
     """Маркетплейсы, из которых загружаются заказы."""
 
     OZON = "ozon"
-    WILDBERRIES = "wildberries"
-    YANDEX_MARKET = "yandex_market"
+    WILDBERRIES = "wb"
+    YANDEX_MARKET = "ym"
 
     @classmethod
     def get_display_name(cls, value: str) -> str:
         """Возвращает человекочитаемое название маркетплейса."""
         display_name_map: dict[str, str] = {
             "ozon": "Ozon",
-            "wildberries": "Wildberries",
-            "yandex_market": "Яндекс Маркет",
+            "wb": "Wildberries",
+            "ym": "Яндекс Маркет",
         }
         return display_name_map.get(value, "Неизвестно")
 
