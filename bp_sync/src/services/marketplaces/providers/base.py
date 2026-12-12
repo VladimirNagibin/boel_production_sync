@@ -6,8 +6,8 @@ from datetime import datetime
 from fastapi import Request
 
 from models.enums import MarketplaceEnum
-from models.marketplace_models import MarketplaceAccount
-from schemas.marketplace_schemas import MarketplaceOrderCreate
+# from models.marketplace_models import MarketplaceAccount
+# from schemas.marketplace_schemas import MarketplaceOrderCreate
 
 
 class MarketplaceOrdersPage:
@@ -15,10 +15,10 @@ class MarketplaceOrdersPage:
 
     def __init__(
         self,
-        orders: list[MarketplaceOrderCreate],
+        # orders: list[MarketplaceOrderCreate],
         next_cursor: str | None,
     ) -> None:
-        self.orders = orders
+        # self.orders = orders
         self.next_cursor = next_cursor
 
 
@@ -27,26 +27,26 @@ class AbstractMarketplaceProvider(ABC):
 
     marketplace: MarketplaceEnum
 
-    @abstractmethod
-    async def list_orders(
-        self,
-        account: MarketplaceAccount,
-        since: datetime,
-        cursor: str | None = None,
-    ) -> MarketplaceOrdersPage:
-        """Возвращает страницу заказов и курсор следующей страницы."""
+    # @abstractmethod
+    # async def list_orders(
+    #     self,
+    #     account: MarketplaceAccount,
+    #     since: datetime,
+    #     cursor: str | None = None,
+    # ) -> MarketplaceOrdersPage:
+    #     """Возвращает страницу заказов и курсор следующей страницы."""
 
-    @abstractmethod
-    async def get_order(
-        self,
-        account: MarketplaceAccount,
-        external_order_id: str,
-    ) -> MarketplaceOrderCreate:
-        """Возвращает один заказ по его внешнему ID."""
+    # @abstractmethod
+    # async def get_order(
+    #     self,
+    #     account: MarketplaceAccount,
+    #     external_order_id: str,
+    # ) -> MarketplaceOrderCreate:
+    #     """Возвращает один заказ по его внешнему ID."""
 
-    @abstractmethod
-    async def verify_webhook(
-        self,
-        request: Request,
-    ) -> MarketplaceOrderCreate | None:
-        """Проверяет подпись вебхука и возвращает заказ (или None)."""
+    # @abstractmethod
+    # async def verify_webhook(
+    #     self,
+    #     request: Request,
+    # ) -> MarketplaceOrderCreate | None:
+    #     """Проверяет подпись вебхука и возвращает заказ (или None)."""
