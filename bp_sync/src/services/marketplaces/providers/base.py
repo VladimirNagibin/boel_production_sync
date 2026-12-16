@@ -1,13 +1,10 @@
 """Базовые абстракции для провайдеров маркетплейсов."""
 
 from abc import ABC, abstractmethod
-from datetime import datetime
-
-from fastapi import Request
+from typing import Any
 
 from models.enums import MarketplaceEnum
-# from models.marketplace_models import MarketplaceAccount
-# from schemas.marketplace_schemas import MarketplaceOrderCreate
+from models.marketplace_models import MarketplaceAccount
 
 
 class MarketplaceOrdersPage:
@@ -26,6 +23,15 @@ class AbstractMarketplaceProvider(ABC):
     """Базовый интерфейс провайдера маркетплейса."""
 
     marketplace: MarketplaceEnum
+
+    @abstractmethod
+    async def get_category_tree(
+        self,
+        account: MarketplaceAccount,
+        language: str = "RU",
+    ) -> list[dict[str, Any]]:
+        """Возвращает дерево категорий маркетплейса."""
+        raise NotImplementedError
 
     # @abstractmethod
     # async def list_orders(
