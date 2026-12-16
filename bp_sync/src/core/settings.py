@@ -74,6 +74,12 @@ class Settings(BaseSettings):  # type: ignore
     # MARKETPLACE_DEFAULT_STAGE_ID: str = "NEW"
     # MARKETPLACE_DEFAULT_CLOSED_DAYS: int = 30
     # MARKETPLACE_ORDER_SYNC_DAYS: int = 1
+    MARKETPLACE_HTTP_TIMEOUT: float = 30.0
+    MARKETPLACE_HTTP_MAX_RETRIES: int = 3
+    MARKETPLACE_HTTP_BACKOFF_BASE: float = 0.5
+    MARKETPLACE_HTTP_BACKOFF_MAX: float = 30.0
+    MARKETPLACE_HTTP_MAX_CONCURRENT: int = 10
+    MARKETPLACE_RATE_LIMIT_MAX_WAIT: float = 60.0
 
     @property
     def dsn(self) -> str:

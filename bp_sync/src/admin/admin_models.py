@@ -14,12 +14,11 @@ from models.deal_models import AdditionalInfo  # noqa: F401
 from models.delivery_note_models import DeliveryNote  # noqa: F401
 from models.invoice_models import Invoice  # noqa: F401
 from models.lead_models import Lead  # noqa: F401
-# from models.marketplace_models import (  # noqa: F401
-#     MarketplaceAccount,
-#     MarketplaceOrder,
-#     MarketplaceOrderItem,
-#     MarketplaceSyncRun,
-# )
+from models.marketplace_models import (  # noqa: F401
+    MarketplaceAccount,
+    MarketplaceCategory,
+    MarketplaceWarehouse,
+)
 from models.numbering import NumberingRule  # noqa: F401
 from models.price_permission_models import (  # noqa: F401
     InvoiceBusy,
@@ -54,6 +53,7 @@ from .contact_admin_model import ContactAdmin
 from .deal_admin_model import DealAdmin
 from .deal_export_admin import DealExportAdmin
 from .invoice_admin_model import InvoiceAdmin
+from .marketplace_category_admin import MarketplaceCategorySyncAdmin
 
 # from wtforms import Form, StringField
 # from wtforms.validators import Optional
@@ -804,33 +804,181 @@ class DeliveryNoteAdmin(BaseAdmin):
 """
 
 
-# class MarketplaceAccountAdmin(
-#     BaseAdmin, model=MarketplaceAccount
-# ):  # type: ignore[call-arg]
-#     name = "Кабинет маркетплейса"
-#     name_plural = "Кабинеты маркетплейсов"
-#     category = "Маркетплейсы"
-#     column_list = [
-#         "marketplace",
-#         "name",
-#         "source_id",
-#         "assigned_by_id",
-#         "is_active",
-#         "sync_cursor",
-#     ]
-#     column_searchable_list = ["marketplace", "name"]
-#     form_columns = [
-#         "marketplace",
-#         "name",
-#         "client_id",
-#         "api_key",
-#         "api_base",
-#         "source_id",
-#         "assigned_by_id",
-#         "is_active",
-#         "sync_cursor",
-#     ]
-#     icon = "fa-solid fa-store"
+class MarketplaceAccountAdmin(
+    BaseAdmin, model=MarketplaceAccount
+):  # type: ignore[call-arg]
+    name = "Кабинет маркетплейса"
+    name_plural = "Кабинеты маркетплейсов"
+    category = "Маркетплейсы"
+    form_include_pk = True
+    column_list = [
+        "marketplace",
+        "purpose",
+        "name",
+        "external_account_id",
+        "environment",
+        "auth_type",
+        "is_active",
+        "last_sync_at",
+    ]
+    column_labels = {
+        "marketplace": "Маркетплейс",
+        "purpose": "Назначение",
+        "name": "Название",
+        "external_account_id": "ID кабинета",
+        "environment": "Контур",
+        "auth_type": "Авторизация",
+        "client_id": "Client-Id",
+        "api_key": "Api-Key / токен",
+        "client_secret": "Client secret",
+        "refresh_token": "Refresh token",
+        "token_expires_at": "Токен действует до",
+        "api_base": "Базовый URL API",
+        "shipping_company_id": "Фирма отгрузки (ID)",
+        "shipping_company": "Фирма отгрузки",
+        "source_id": "Источник сделки (ID)",
+        "source": "Источник сделки",
+        "is_active": "Обмен включён",
+        "last_sync_at": "Последняя синхронизация",
+        "last_success_at": "Последняя успешная",
+        "last_error": "Последняя ошибка",
+        "webhook_enabled": "Вебхуки включены",
+        "webhook_secret": "Секрет вебхука",
+    }
+    column_searchable_list = ["name", "external_account_id"]
+    column_default_sort = [("marketplace", False), ("name", False)]
+    column_sortable_list = [
+        "marketplace",
+        "purpose",
+        "name",
+        "environment",
+        "auth_type",
+        "is_active",
+        "last_sync_at",
+    ]
+    form_columns = [
+        "marketplace",
+        "purpose",
+        "name",
+        "external_account_id",
+        "environment",
+        "auth_type",
+        "client_id",
+        "api_key",
+        "client_secret",
+        "refresh_token",
+        "token_expires_at",
+        "api_base",
+        "shipping_company_id",
+        "source_id",
+        "is_active",
+        "webhook_enabled",
+        "webhook_secret",
+    ]
+    column_details_list = [
+        "id",
+        "marketplace",
+        "purpose",
+        "name",
+        "external_account_id",
+        "environment",
+        "auth_type",
+        "client_id",
+        "token_expires_at",
+        "scopes",
+        "api_base",
+        "endpoints",
+        "settings",
+        "shipping_company",
+        "source",
+        "is_active",
+        "sync_cursors",
+        "last_sync_at",
+        "last_success_at",
+        "last_error",
+        "last_error_at",
+        "webhook_enabled",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-store"
+
+
+class MarketplaceWarehouseAdmin(
+    BaseAdmin, model=MarketplaceWarehouse
+):  # type: ignore[call-arg]
+    name = "Склад маркетплейса"
+    name_plural = "Склады маркетплейсов"
+    category = "Маркетплейсы"
+    form_include_pk = True
+    column_list = [
+        "account",
+        "external_warehouse_id",
+        "name",
+        "warehouse",
+        "warehouse_type",
+        "status",
+        "is_active",
+        "last_sync_at",
+    ]
+    column_labels = {
+        "account_id": "Точка доступа (ID)",
+        "account": "Точка доступа",
+        "external_warehouse_id": "ID склада на маркетплейсе",
+        "name": "Название",
+        "warehouse_id": "Склад Битрикс24 (ID)",
+        "warehouse": "Склад Битрикс24",
+        "warehouse_type": "Тип склада",
+        "status": "Статус",
+        "address": "Адрес",
+        "assigned_by_id": "Ответственный (ID)",
+        "assigned_user": "Ответственный",
+        "is_active": "Обмен включён",
+        "last_sync_at": "Последняя синхронизация",
+        "last_success_at": "Последняя успешная",
+        "last_error": "Последняя ошибка",
+    }
+    column_searchable_list = ["name", "external_warehouse_id", "address"]
+    column_default_sort = [("name", False)]
+    column_sortable_list = [
+        "name",
+        "external_warehouse_id",
+        "warehouse_type",
+        "status",
+        "is_active",
+        "last_sync_at",
+    ]
+    form_columns = [
+        "account_id",
+        "external_warehouse_id",
+        "name",
+        "warehouse_type",
+        "status",
+        "address",
+        "warehouse_id",
+        "assigned_by_id",
+        "is_active",
+    ]
+    column_details_list = [
+        "id",
+        "account",
+        "external_warehouse_id",
+        "name",
+        "warehouse_type",
+        "status",
+        "address",
+        "warehouse",
+        "assigned_user",
+        "is_active",
+        "sync_cursors",
+        "last_sync_at",
+        "last_success_at",
+        "last_error",
+        "last_error_at",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-warehouse"
 
 
 # class MarketplaceOrderAdmin(
@@ -906,6 +1054,77 @@ class DeliveryNoteAdmin(BaseAdmin):
 #     icon = "fa-solid fa-arrows-rotate"
 
 
+class MarketplaceCategoryAdmin(
+    BaseAdmin, model=MarketplaceCategory
+):  # type: ignore[call-arg]
+    name = "Категория маркетплейса"
+    name_plural = "Категории маркетплейсов"
+    category = "Маркетплейсы"
+    column_list = [
+        "marketplace",
+        "language",
+        "node_type",
+        "external_id",
+        "name",
+        "disabled",
+        "sort_order",
+    ]
+    column_labels = {
+        "marketplace": "Маркетплейс",
+        "language": "Язык",
+        "node_type": "Тип узла",
+        "external_id": "Внешний ID",
+        "parent_id": "Родительский узел (ID)",
+        "parent": "Родительский узел",
+        "name": "Название",
+        "disabled": "Отключён",
+        "sort_order": "Порядок",
+        "payload": "Исходные данные",
+    }
+    column_searchable_list = ["name", "external_id"]
+    column_default_sort = [
+        ("marketplace", False),
+        ("language", False),
+        ("sort_order", False),
+    ]
+    column_sortable_list = [
+        "marketplace",
+        "language",
+        "node_type",
+        "external_id",
+        "name",
+        "disabled",
+        "sort_order",
+    ]
+    form_columns = [
+        "marketplace",
+        "language",
+        "node_type",
+        "external_id",
+        "parent_id",
+        "name",
+        "disabled",
+        "sort_order",
+        "payload",
+    ]
+    column_details_list = [
+        "id",
+        "marketplace",
+        "language",
+        "node_type",
+        "external_id",
+        "parent_id",
+        "parent",
+        "name",
+        "disabled",
+        "sort_order",
+        "payload",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-sitemap"
+
+
 # Регистрация всех моделей
 def register_models(admin: Admin) -> None:
     # Основные сущности
@@ -930,7 +1149,10 @@ def register_models(admin: Admin) -> None:
     admin.add_view(ContractAdmin)
     admin.add_view(ContactAdmin)
     admin.add_view(InvoiceAdmin)
-    # admin.add_view(MarketplaceAccountAdmin)
+    admin.add_view(MarketplaceAccountAdmin)
+    admin.add_view(MarketplaceWarehouseAdmin)
+    admin.add_view(MarketplaceCategoryAdmin)
+    admin.add_view(MarketplaceCategorySyncAdmin)
     # admin.add_view(MarketplaceOrderAdmin)
     # admin.add_view(MarketplaceOrderItemAdmin)
     # admin.add_view(MarketplaceSyncRunAdmin)

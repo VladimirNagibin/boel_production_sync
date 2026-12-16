@@ -316,6 +316,28 @@ class MarketplaceEnum(StrEnum):
         return display_name_map.get(value, "Неизвестно")
 
 
+class MarketplaceCategoryNodeTypeEnum(StrEnum):
+    """Тип узла дерева категорий маркетплейса.
+
+    ``CATEGORY`` — категория или подкатегория (у Ozon
+    ``description_category_id`` / ``category_name``);
+    ``TYPE`` — тип товара / лист дерева (у Ozon ``type_id`` /
+    ``type_name``).
+    """
+
+    CATEGORY = "category"
+    TYPE = "type"
+
+    @classmethod
+    def get_display_name(cls, value: str) -> str:
+        """Возвращает человекочитаемое название типа узла."""
+        display_name_map: dict[str, str] = {
+            "category": "Категория",
+            "type": "Тип товара",
+        }
+        return display_name_map.get(value, "Неизвестно")
+
+
 class MarketplaceSyncStatusEnum(StrEnum):
     """Статусы синхронизации заказа маркетплейса со сделкой."""
 
@@ -324,3 +346,82 @@ class MarketplaceSyncStatusEnum(StrEnum):
     DEAL_UPDATED = "deal_updated"
     ERROR = "error"
     IGNORED = "ignored"
+
+
+class MarketplacePurposeEnum(StrEnum):
+    """Назначение набора доступов к маркетплейсу.
+    Один кабинет продавца может требовать несколько наборов доступов,
+    поэтому кабинет в БД — это пара «кабинет + назначение»:
+    * Wildberries выдаёт отдельные токены на категории методов
+      (Маркетплейс, Контент, Аналитика, Финансы и т.д.);
+    * Ozon держит Seller API и Performance API на разных хостах с разной
+      авторизацией;
+    * Яндекс Маркет ограничивает методы уровнем кампании или бизнеса.
+    """
+
+    ORDERS = "orders"  # Заказы и сделки (основной поток)
+    CONTENT = "content"  # Карточки товаров
+    PRICES = "prices"  # Цены и остатки
+    ANALYTICS = "analytics"  # Отчёты и аналитика
+    FINANCE = "finance"  # Финансовые отчёты и баланс
+    ADVERTISING = "advertising"  # Реклама (Ozon Performance, WB)
+
+    @classmethod
+    def get_display_name(cls, value: str) -> str:
+        """Возвращает человекочитаемое название назначения."""
+        display_name_map: dict[str, str] = {
+            "orders": "Заказы",
+            "content": "Карточки товаров",
+            "prices": "Цены и остатки",
+            "analytics": "Аналитика",
+            "finance": "Финансы",
+            "advertising": "Реклама",
+        }
+        return display_name_map.get(value, "Неизвестно")
+
+
+class MarketplaceAuthTypeEnum(StrEnum):
+    """Способ авторизации в API маркетплейса.
+    Определяет, какие секреты обязательны для набора доступов:
+    * ``API_KEY — статический ключ: Ozon (Client-Id + Api-Key),
+      Яндекс Маркет (заголовок Api-Key), Wildberries (JWT в заголовке
+      Authorization);
+    * ``OAUTH_TOKEN — готовый Bearer-токен приложения (Ozon OAuth,
+      устаревший OAuth Яндекса), требует обновления по refresh_token;
+    * ``OAUTH_CLIENT_CREDENTIALS — Ozon Performance API: client_id +
+      client_secret, access_token живёт 30 минут и получается заново.
+    """
+
+    API_KEY = "api_key"
+    OAUTH_TOKEN = "oauth_token"
+    OAUTH_CLIENT_CREDENTIALS = "oauth_client_credentials"
+
+    @classmethod
+    def get_display_name(cls, value: str) -> str:
+        """Возвращает человекочитаемое название способа авторизации."""
+        display_name_map: dict[str, str] = {
+            "api_key": "API-ключ",
+            "oauth_token": "OAuth-токен",
+            "oauth_client_credentials": "OAuth client_credentials",
+        }
+        return display_name_map.get(value, "Неизвестно")
+
+
+class MarketplaceEnvironmentEnum(StrEnum):
+    """Контур маркетплейса, к которому относится набор доступов.
+    У Wildberries есть песочница с отдельными токенами и хостами, у Ozon
+    песочницы нет. Контур нужен, чтобы тестовые токены никогда не попали
+    в продовый обмен заказами.
+    """
+
+    PRODUCTION = "production"
+    SANDBOX = "sandbox"
+
+    @classmethod
+    def get_display_name(cls, value: str) -> str:
+        """Возвращает человекочитаемое название контура."""
+        display_name_map: dict[str, str] = {
+            "production": "Продуктивный",
+            "sandbox": "Песочница",
+        }
+        return display_name_map.get(value, "Неизвестно")

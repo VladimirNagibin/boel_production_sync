@@ -1,54 +1,577 @@
-"""Модели для хранения кабинетов, заказов и запусков синхронизации
-маркетплейсов.
+"""Модели кабинетов, складов, заказов и запусков синхронизации маркетплейсов.
+``MarketplaceAccount — один набор доступов к API маркетплейса: кабинет
+продавца плюс назначение (заказы, карточки, аналитика, реклама). Один
+кабинет продавца может требовать несколько наборов доступов:
+* Wildberries выдаёт отдельные токены на категории методов и держит
+  сервисы на разных хостах;
+* Ozon разделяет Seller API (Client-Id + Api-Key) и Performance API
+  (OAuth client_credentials на отдельном хосте);
+* Яндекс Маркет ограничивает методы уровнем кампании или бизнеса.
+Секреты хранятся только в шифрованных колонках (``EncryptedString).
 """
 
 import uuid
-from datetime import datetime
-from typing import Any
+from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    false,
+    text,
+    true,
+)
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from db.encrypted_types import EncryptedString
 from db.postgres import Base
-from models.enums import MarketplaceSyncStatusEnum
+from models.enums import (
+    MarketplaceAuthTypeEnum,
+    MarketplaceCategoryNodeTypeEnum,
+    MarketplaceEnum,
+    MarketplaceEnvironmentEnum,
+    MarketplacePurposeEnum,
+)
+
+if TYPE_CHECKING:
+    from models.references import ShippingCompany, Source, Warehouse
+    from models.user_models import User
 
 
-# class MarketplaceAccount(Base):
-#     """Кабинет продавца в маркетплейсе."""
+class MarketplaceAccount(Base):
+    """Набор доступов к API маркетплейса.
+    Уникальность набора определяется тройкой «маркетплейс + кабинет на
+    стороне маркетплейса + назначение»: так у одного кабинета
+    Wildberries живут отдельные токены на заказы, контент и аналитику,
+    а у Ozon — Seller API и Performance API.
+    Поля привязки к Битрикс24 (``shipping_company_id``, ``source_id``)
+    задают реквизиты сделки, которая создаётся по заказу маркетплейса.
+    Склады отгрузки кабинета хранятся в ``MarketplaceWarehouse`` — у
+    одного доступа их может быть несколько.
+    """
 
-#     __tablename__ = "marketplace_accounts"
+    __tablename__ = "marketplace_accounts"
+    __table_args__ = (
+        UniqueConstraint(
+            "marketplace",
+            "external_account_id",
+            "purpose",
+            name="uq_marketplace_accounts_mp_account_purpose",
+        ),
+        CheckConstraint(
+            "(auth_type = 'oauth_client_credentials' "
+            "AND client_id IS NOT NULL AND client_secret IS NOT NULL) "
+            "OR (auth_type <> 'oauth_client_credentials' "
+            "AND api_key IS NOT NULL)",
+            name="ck_marketplace_accounts_credentials",
+        ),
+        Index(
+            "ix_marketplace_accounts_active",
+            "marketplace",
+            "purpose",
+            postgresql_where=text("is_active AND NOT is_deleted_in_bitrix"),
+        ),
+        Index(
+            "ix_marketplace_accounts_token_expires_at",
+            "token_expires_at",
+            postgresql_where=text("token_expires_at IS NOT NULL"),
+        ),
+    )
+    # ----- Идентификация кабинета -----
+    marketplace: Mapped[MarketplaceEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketplaceEnum,
+            name="marketplace_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        comment="Маркетплейс: ozon / wb / ym",
+    )
+    purpose: Mapped[MarketplacePurposeEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketplacePurposeEnum,
+            name="marketplace_purpose_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        server_default=text("'orders'"),
+        comment="Назначение набора доступов",
+    )
+    name: Mapped[str] = mapped_column(
+        String(255), nullable=False, comment="Название кабинета для людей"
+    )
+    external_account_id: Mapped[str | None] = mapped_column(
+        String(128),
+        comment=(
+            "ID кабинета на стороне маркетплейса: Ozon Client-Id, "
+            "Wildberries sid, Яндекс Маркет campaignId"
+        ),
+    )
+    environment: Mapped[MarketplaceEnvironmentEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketplaceEnvironmentEnum,
+            name="marketplace_environment_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        server_default=text("'production'"),
+        comment="Контур: production / sandbox",
+    )
+    # ----- Доступы -----
+    auth_type: Mapped[MarketplaceAuthTypeEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketplaceAuthTypeEnum,
+            name="marketplace_auth_type_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        server_default=text("'api_key'"),
+        comment="Способ авторизации в API",
+    )
+    client_id: Mapped[str | None] = mapped_column(
+        String(128),
+        comment=("Client-Id кабинета (Ozon) или client_id OAuth-приложения"),
+    )
+    api_key: Mapped[str | None] = mapped_column(
+        EncryptedString(),
+        comment="Api-Key / Bearer-токен доступа (хранится зашифрованным)",
+    )
+    client_secret: Mapped[str | None] = mapped_column(
+        EncryptedString(),
+        comment="client_secret для OAuth (хранится зашифрованным)",
+    )
+    refresh_token: Mapped[str | None] = mapped_column(
+        EncryptedString(),
+        comment="refresh_token OAuth-токена (хранится зашифрованным)",
+    )
+    token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment=(
+            "Срок действия токена: Ozon Seller API ~3 месяца, "
+            "Wildberries 180 дней, Ozon Performance 30 минут"
+        ),
+    )
+    scopes: Mapped[list[str] | None] = mapped_column(
+        ARRAY(String(64)),
+        comment=(
+            "Категории доступа токена: Wildberries (marketplace, "
+            "content, analytics и т.д.), Яндекс Маркет (группы методов)"
+        ),
+    )
+    # ----- Параметры API -----
+    api_base: Mapped[str | None] = mapped_column(
+        String(255),
+        comment="Базовый URL API; пусто — значение по умолчанию",
+    )
+    endpoints: Mapped[dict[str, str]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment=(
+            "Хосты сервисов, когда их несколько: у Wildberries "
+            "{'marketplace': ..., 'content': ...}"
+        ),
+    )
+    settings: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment=(
+            "Настройки обмена кабинета: stage_id, closed_days, "
+            "auto_create_deal и прочие флаги"
+        ),
+    )
+    # ----- Привязка к Битрикс24 -----
+    shipping_company_id: Mapped[int | None] = mapped_column(
+        ForeignKey("shipping_companies.external_id"),
+        comment="ID фирмы отгрузки (Bitrix)",
+    )
+    source_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sources.external_id"),
+        comment="Источник сделки (Bitrix): 16 — Ozon, 17 — Wildberries",
+    )
+    # ----- Состояние обмена -----
+    is_active: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=True,
+        server_default=true(),
+        comment="Обмен включён",
+    )
+    sync_cursors: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment="Курсоры по потокам: {'orders': ..., 'stocks': ...}",
+    )
+    last_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Последняя попытка синхронизации"
+    )
+    last_success_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Последняя успешная синхронизация"
+    )
+    last_error: Mapped[str | None] = mapped_column(
+        String(1024), comment="Текст последней ошибки обмена"
+    )
+    last_error_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Когда произошла последняя ошибка"
+    )
+    # ----- Вебхуки -----
+    webhook_enabled: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+        comment="Принимать push-уведомления маркетплейса",
+    )
+    webhook_secret: Mapped[str | None] = mapped_column(
+        EncryptedString(),
+        comment="Секрет для проверки входящих уведомлений",
+    )
+    # ----- Связи -----
+    shipping_company: Mapped["ShippingCompany | None"] = relationship(
+        "ShippingCompany"
+    )
+    source: Mapped["Source | None"] = relationship("Source")
+    warehouses: Mapped[list["MarketplaceWarehouse"]] = relationship(
+        "MarketplaceWarehouse",
+        back_populates="account",
+        cascade="all, delete-orphan",
+    )
 
-#     marketplace: Mapped[str] = mapped_column(
-#         String(32), comment="Код маркетплейса"
-#     )
-#     name: Mapped[str] = mapped_column(String(255), comment="Название кабинета")
-#     client_id: Mapped[str | None] = mapped_column(
-#         String(255), comment="Client ID кабинета"
-#     )
-#     # TODO: хранить ключ в зашифрованном виде (TokenCipher / Redis)
-#     api_key: Mapped[str | None] = mapped_column(
-#         String(512), comment="API-ключ кабинета"
-#     )
-#     api_base: Mapped[str | None] = mapped_column(
-#         String(255), comment="Базовый URL API маркетплейса"
-#     )
-#     source_id: Mapped[str | None] = mapped_column(
-#         ForeignKey("sources.external_id"), comment="Источник сделки"
-#     )
-#     assigned_by_id: Mapped[int] = mapped_column(
-#         ForeignKey("users.external_id"), comment="Ответственный по умолчанию"
-#     )
-#     is_active: Mapped[bool] = mapped_column(
-#         default=True, comment="Кабинет активен"
-#     )
-#     sync_cursor: Mapped[str | None] = mapped_column(
-#         String(255), comment="Курсор последней синхронизации"
-#     )
+    # ----- Публичные методы -----
+    @property
+    def sync_cursor(self) -> str | None:
+        """Курсор потока заказов (совместимость с репозиторием)."""
+        if not self.sync_cursors:
+            return None
+        cursor = self.sync_cursors.get("orders")
+        return str(cursor) if cursor is not None else None
 
-#     orders: Mapped[list["MarketplaceOrder"]] = relationship(
-#         "MarketplaceOrder", back_populates="account"
-#     )
+    @sync_cursor.setter
+    def sync_cursor(self, value: str | None) -> None:
+        """Обновляет курсор потока заказов."""
+        if self.sync_cursors is None:
+            self.sync_cursors = {}
+        if value is None:
+            self.sync_cursors.pop("orders", None)
+        else:
+            self.sync_cursors["orders"] = value
+
+    def is_token_expiring(self, threshold_days: int = 14) -> bool:
+        """Проверяет, истекает ли токен в ближайшие дни.
+        Args:
+            threshold_days: Горизонт проверки в днях.
+        Returns:
+            True, если срок действия токена уже наступил или наступит в
+            пределах горизонта. Токен без срока действия не считается
+            истекающим.
+        """
+        if self.token_expires_at is None:
+            return False
+        expires_at = self.token_expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        return expires_at - datetime.now(timezone.utc) <= timedelta(
+            days=threshold_days
+        )
+
+    def __repr__(self) -> str:
+        """Строковое представление без секретов."""
+        return (
+            f"<MarketplaceAccount(marketplace={self.marketplace}, "
+            f"purpose={self.purpose}, name={self.name!r}, "
+            f"external_account_id={self.external_account_id!r}, "
+            f"is_active={self.is_active})>"
+        )
+
+
+class MarketplaceWarehouse(Base):
+    """Склад отгрузки маркетплейса.
+
+    Описывает склад продавца на стороне маркетплейса и его привязку к
+    складу Битрикс24. У одного ``MarketplaceAccount`` (точки доступа)
+    может быть несколько таких складов: FBS/rFBS у Ozon, склады и
+    пункты отгрузки у Wildberries, склады FBS/DBS/Экспресс у Яндекс
+    Маркета. ``external_warehouse_id`` — идентификатор склада в API
+    маркетплейса (Ozon ``warehouse_id``, WB ``id``, Яндекс Маркет
+    ``warehouseId``).
+    """
+
+    __tablename__ = "marketplace_warehouses"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id",
+            "external_warehouse_id",
+            name="uq_marketplace_warehouses_account_external",
+        ),
+        Index(
+            "ix_marketplace_warehouses_active",
+            "account_id",
+            postgresql_where=text("is_active AND NOT is_deleted_in_bitrix"),
+        ),
+    )
+    # ----- Привязка к точке доступа -----
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("marketplace_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="Точка доступа (набор доступов к маркетплейсу)",
+    )
+    # ----- Идентификация склада -----
+    external_warehouse_id: Mapped[str] = mapped_column(
+        String(128),
+        nullable=False,
+        comment=(
+            "ID склада на стороне маркетплейса: Ozon warehouse_id, "
+            "Wildberries id, Яндекс Маркет warehouseId"
+        ),
+    )
+    name: Mapped[str] = mapped_column(
+        String(255), nullable=False, comment="Название склада на маркетплейсе"
+    )
+    warehouse_type: Mapped[str | None] = mapped_column(
+        String(32),
+        comment=(
+            "Тип/схема работы склада маркетплейса: FBS, rFBS, DBS, "
+            "FBY, Express и т.п."
+        ),
+    )
+    status: Mapped[str | None] = mapped_column(
+        String(64), comment="Статус склада на маркетплейсе"
+    )
+    address: Mapped[str | None] = mapped_column(
+        String(512), comment="Адрес склада на маркетплейсе"
+    )
+    # ----- Привязка к Битрикс24 -----
+    warehouse_id: Mapped[int | None] = mapped_column(
+        ForeignKey("warehouses.external_id"),
+        comment="Склад отгрузки в Битрикс24",
+    )
+    assigned_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.external_id"),
+        comment="Ответственный по умолчанию для склада (Bitrix)",
+    )
+    # ----- Состояние обмена -----
+    is_active: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=True,
+        server_default=true(),
+        comment="Склад участвует в обмене",
+    )
+    sync_cursors: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment="Курсоры по потокам склада: {'stocks': ..., 'prices': ...}",
+    )
+    last_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Последняя попытка синхронизации"
+    )
+    last_success_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Последняя успешная синхронизация"
+    )
+    last_error: Mapped[str | None] = mapped_column(
+        String(1024), comment="Текст последней ошибки обмена"
+    )
+    last_error_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Когда произошла последняя ошибка"
+    )
+    # ----- Связи -----
+    account: Mapped["MarketplaceAccount"] = relationship(
+        "MarketplaceAccount", back_populates="warehouses"
+    )
+    warehouse: Mapped["Warehouse | None"] = relationship("Warehouse")
+    assigned_user: Mapped["User | None"] = relationship(
+        "User", foreign_keys=[assigned_by_id]
+    )
+
+    # ----- Публичные методы -----
+    @property
+    def sync_cursor(self) -> str | None:
+        """Курсор потока остатков склада."""
+        if not self.sync_cursors:
+            return None
+        cursor = self.sync_cursors.get("stocks")
+        return str(cursor) if cursor is not None else None
+
+    @sync_cursor.setter
+    def sync_cursor(self, value: str | None) -> None:
+        """Обновляет курсор потока остатков склада."""
+        if self.sync_cursors is None:
+            self.sync_cursors = {}
+        if value is None:
+            self.sync_cursors.pop("stocks", None)
+        else:
+            self.sync_cursors["stocks"] = value
+
+    def __repr__(self) -> str:
+        """Строковое представление склада маркетплейса."""
+        return (
+            f"<MarketplaceWarehouse(name={self.name!r}, "
+            f"external_warehouse_id={self.external_warehouse_id!r}, "
+            f"warehouse_id={self.warehouse_id!r}, "
+            f"is_active={self.is_active})>"
+        )
+
+
+class MarketplaceCategory(Base):
+    """Узел дерева категорий маркетплейса.
+
+    Модель хранит дерево в нормализованном виде, чтобы одна структура
+    подходила всем маркетплейсам:
+
+    * ``marketplace`` — ozon / wb / ym;
+    * ``node_type`` + ``external_id`` — идентификатор узла на стороне
+      маркетплейса. Для Ozon: ``CATEGORY`` — это
+      ``description_category_id`` из ответа
+      ``POST /v1/description-category/tree``, ``TYPE`` — ``type_id``;
+    * ``name`` — ``category_name`` / ``type_name`` Ozon;
+    * ``parent_id`` — вложенность дерева (``children`` у Ozon);
+    * ``disabled`` — признак запрета создания товара в узле;
+    * ``payload`` — исходные поля узла для провайдер-специфичных данных,
+      которые появятся у Wildberries и Яндекс Маркета.
+
+    Уникальность:
+
+    * категория — ``маркетплейс + язык + внешний ID`` (узел
+      ``description_category_id`` уникален в дереве);
+    * тип товара — ``маркетплейс + язык + родитель + внешний ID``:
+      один и тот же ``type_id`` Ozon может встречаться в нескольких
+      категориях, поэтому тип идентифицируется парой
+      «категория + тип».
+    """
+
+    __tablename__ = "marketplace_categories"
+    __table_args__ = (
+        Index(
+            "uq_marketplace_categories_mp_lang_category_ext",
+            "marketplace",
+            "language",
+            "external_id",
+            unique=True,
+            postgresql_where=text("node_type = 'category'"),
+        ),
+        Index(
+            "uq_marketplace_categories_mp_lang_type_parent_ext",
+            "marketplace",
+            "language",
+            "parent_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text("node_type = 'type'"),
+        ),
+        Index(
+            "ix_marketplace_categories_mp_lang_parent",
+            "marketplace",
+            "language",
+            "parent_id",
+        ),
+        Index(
+            "ix_marketplace_categories_mp_lang_name",
+            "marketplace",
+            "language",
+            "name",
+        ),
+    )
+    marketplace: Mapped[MarketplaceEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketplaceEnum,
+            name="marketplace_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        comment="Маркетплейс: ozon / wb / ym",
+    )
+    language: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="RU",
+        server_default=text("'RU'"),
+        comment="Язык названия узла: Ozon RU / EN / TR / ZH_HANS и т.д.",
+    )
+    node_type: Mapped[MarketplaceCategoryNodeTypeEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketplaceCategoryNodeTypeEnum,
+            name="marketplace_category_node_type_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        comment="Тип узла: category (категория) или type (тип товара)",
+    )
+    external_id: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        comment=(
+            "ID узла на стороне маркетплейса: Ozon "
+            "description_category_id для category или type_id для type"
+        ),
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("marketplace_categories.id", ondelete="CASCADE"),
+        comment="Родительский узел дерева",
+    )
+    name: Mapped[str] = mapped_column(
+        String(512),
+        nullable=False,
+        comment="Название узла: category_name / type_name",
+    )
+    disabled: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default=false(),
+        comment="Узел отключён: создавать товары в нём нельзя",
+    )
+    sort_order: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+        comment="Порядок узла среди siblings из ответа маркетплейса",
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment="Исходный узел ответа маркетплейса без children",
+    )
+    parent: Mapped["MarketplaceCategory | None"] = relationship(
+        "MarketplaceCategory",
+        remote_side="MarketplaceCategory.id",
+        back_populates="children",
+    )
+    children: Mapped[list["MarketplaceCategory"]] = relationship(
+        "MarketplaceCategory",
+        back_populates="parent",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        """Строковое представление узла категории."""
+        return (
+            f"<MarketplaceCategory(marketplace={self.marketplace}, "
+            f"language={self.language}, node_type={self.node_type}, "
+            f"external_id={self.external_id}, name={self.name!r}, "
+            f"disabled={self.disabled})>"
+        )
 
 
 # class MarketplaceOrder(Base):
