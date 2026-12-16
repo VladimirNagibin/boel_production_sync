@@ -1,29 +1,24 @@
 """Провайдер Ozon Seller API.
 
-Заготовка: структура запросов к API Ozon и маппинг заказов в общий формат.
-Реальные поля ответов нужно сверить с актуальной документацией Ozon Seller.
+Запросы выполняются через общий транспортный клиент маркетплейсов
+(``services.marketplaces.transport``): он учитывает лимит 50 запросов
+в секунду на Client-Id, лимиты отдельных методов, заголовки
+``Ratelimit-Remaining``/``Retry-After``, временную блокировку
+«Circle is open» и повторы с экспоненциальной задержкой.
 """
 
-from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
-import httpx
-from fastapi import Request
-
-from core.logger import logger
-from core.settings import settings
 from models.enums import MarketplaceEnum
-# from models.marketplace_models import MarketplaceAccount
-# from schemas.marketplace_schemas import (
-#     MarketplaceOrderCreate,
-#     MarketplaceOrderItemCreate,
-# )
+from models.marketplace_models import MarketplaceAccount
 from services.exceptions import MarketplaceApiError
 
-from .base import AbstractMarketplaceProvider, MarketplaceOrdersPage
+from ..transport import OZON_PROFILE, MarketplaceApiClient
+from .base import AbstractMarketplaceProvider
 
 PAGE_SIZE = 100
-REQUEST_TIMEOUT = 30
+CATEGORY_TREE_PATH = "/v1/description-category/tree"
+CATEGORY_TREE_LANGUAGES = frozenset({"DEFAULT", "RU", "EN", "TR", "ZH_HANS"})
 
 
 class OzonProvider(AbstractMarketplaceProvider):
@@ -31,64 +26,115 @@ class OzonProvider(AbstractMarketplaceProvider):
 
     marketplace = MarketplaceEnum.OZON
 
-    # def _headers(self, account: MarketplaceAccount) -> dict[str, str]:
-    #     """Формирует заголовки авторизации Ozon Seller API."""
-    #     client_id = account.client_id or settings.OZON_CLIENT_ID
-    #     api_key = account.api_key or settings.OZON_API_KEY
-    #     if not client_id or not api_key:
-    #         raise MarketplaceApiError(
-    #             "Не заданы Client-Id/Api-Key для Ozon"
-    #         )
-    #     return {
-    #         "Client-Id": client_id,
-    #         "Api-Key": api_key,
-    #         "Content-Type": "application/json",
-    #     }
+    async def get_category_tree(
+        self,
+        account: MarketplaceAccount,
+        language: str = "RU",
+    ) -> list[dict[str, Any]]:
+        """Возвращает дерево категорий и типов товаров Ozon.
 
-    # def _api_base(self, account: MarketplaceAccount) -> str:
-    #     """Возвращает базовый URL API Ozon."""
-    #     return account.api_base or settings.OZON_API_BASE
+        Метод Ozon Seller API: ``POST /v1/description-category/tree``.
+        """
+        normalized_language = language.upper()
+        if normalized_language not in CATEGORY_TREE_LANGUAGES:
+            raise ValueError(
+                "Неподдерживаемый язык дерева категорий Ozon: " f"{language}"
+            )
+        data = await self._post(
+            account,
+            CATEGORY_TREE_PATH,
+            {"language": normalized_language},
+        )
+        result = data.get("result")
+        if result is None:
+            raise MarketplaceApiError(
+                "Ozon API не вернул дерево категорий",
+                detail=data,
+            )
+        if not isinstance(result, list):
+            raise MarketplaceApiError(
+                "Некорректный формат дерева категорий Ozon API",
+                detail=data,
+            )
+        return cast(list[dict[str, Any]], result)
 
-    # async def _post(
-    #     self,
-    #     account: MarketplaceAccount,
-    #     path: str,
-    #     payload: dict[str, Any],
-    # ) -> dict[str, Any]:
-    #     """Выполняет POST-запрос к Ozon Seller API."""
-    #     url = f"{self._api_base(account)}{path}"
-    #     try:
-    #         async with httpx.AsyncClient(
-    #             timeout=REQUEST_TIMEOUT
-    #         ) as client:
-    #             response = await client.post(
-    #                 url,
-    #                 headers=self._headers(account),
-    #                 json=payload,
-    #             )
-    #             response.raise_for_status()
-    #             data = response.json()
-    #             if not isinstance(data, dict):
-    #                 raise MarketplaceApiError(
-    #                     "Некорректный формат ответа Ozon API"
-    #                 )
-    #             return data
-    #     except httpx.HTTPStatusError as exc:
-    #         logger.error(
-    #             "Ozon API HTTP %s: %s",
-    #             exc.response.status_code,
-    #             exc.response.text,
-    #         )
-    #         raise MarketplaceApiError(
-    #             "Ошибка HTTP при запросе к Ozon API",
-    #             status_code=exc.response.status_code,
-    #             detail=exc.response.text,
-    #         ) from exc
-    #     except httpx.RequestError as exc:
-    #         logger.error("Ozon API network error: %s", exc)
-    #         raise MarketplaceApiError(
-    #             "Сетевая ошибка при запросе к Ozon API"
-    #         ) from exc
+    def _headers(self, account: MarketplaceAccount) -> dict[str, str]:
+        """Формирует заголовки авторизации Ozon Seller API."""
+        client_id = account.client_id or account.external_account_id
+        api_key = account.api_key
+        if not client_id or not api_key:
+            raise MarketplaceApiError("Не заданы Client-Id/Api-Key для Ozon")
+        return {
+            "Client-Id": str(client_id),
+            "Api-Key": str(api_key),
+            "Content-Type": "application/json",
+        }
+
+    def _api_base(self, account: MarketplaceAccount) -> str:
+        """Возвращает базовый URL API Ozon."""
+        return account.api_base or OZON_PROFILE.default_base_url
+
+    @staticmethod
+    def _account_key(account: MarketplaceAccount) -> str:
+        """Ключ аккаунта для общих лимитов Ozon.
+
+        Лимит Ozon считается на Client-Id, а не на запись
+        MarketplaceAccount: разные назначения (orders, content, prices)
+        одного кабинета должны делить один token bucket.
+        """
+        return str(
+            account.external_account_id or account.client_id or account.id
+        )
+
+    async def request(
+        self,
+        account: MarketplaceAccount,
+        method: str,
+        path: str,
+        *,
+        payload: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        idempotent: bool | None = None,
+    ) -> dict[str, Any]:
+        """Выполняет запрос к Ozon Seller API."""
+        client = MarketplaceApiClient(
+            profile=OZON_PROFILE,
+            account_key=self._account_key(account),
+            base_url=self._api_base(account),
+            headers=self._headers(account),
+        )
+        data = await client.request_json(
+            method,
+            path,
+            json=payload,
+            params=params,
+            idempotent=idempotent,
+        )
+        if not isinstance(data, dict):
+            raise MarketplaceApiError("Некорректный формат ответа Ozon API")
+        return data
+
+    async def _post(
+        self,
+        account: MarketplaceAccount,
+        path: str,
+        payload: dict[str, Any],
+        *,
+        idempotent: bool = True,
+    ) -> dict[str, Any]:
+        """Выполняет POST-запрос к Ozon Seller API.
+
+        Большинство методов Ozon — POST-запросы на чтение, поэтому
+        по умолчанию запрос считается идемпотентным. Для операций
+        изменения передавайте ``idempotent=False``.
+        """
+        return await self.request(
+            account,
+            "POST",
+            path,
+            payload=payload,
+            idempotent=idempotent,
+        )
 
     # async def list_orders(
     #     self,
@@ -128,70 +174,12 @@ class OzonProvider(AbstractMarketplaceProvider):
     #     """Возвращает один заказ Ozon по его posting_number."""
     #     data = await self._post(
     #         account,
-    #         "/v3/orders/info",
+    #         "/v3/posting/fbs/get",
     #         {"posting_number": external_order_id},
     #     )
-    #     result = data.get("result") or []
+    #     result = data.get("result") or {}
     #     if not result:
     #         raise MarketplaceApiError(
     #             f"Заказ Ozon {external_order_id} не найден"
     #         )
-    #     return self._map_order(result[0])
-
-    # async def verify_webhook(
-    #     self,
-    #     request: Request,
-    # ) -> MarketplaceOrderCreate | None:
-    #     """Обрабатывает push-уведомление Ozon.
-
-    #     TODO: реализовать проверку подписи Ozon Push и парсинг заказа.
-    #     """
-    #     logger.warning("Ozon webhook verification is not implemented yet")
-    #     return None
-
-    # def _map_order(self, item: dict[str, Any]) -> MarketplaceOrderCreate:
-    #     """Преобразует элемент ответа Ozon в общую схему заказа."""
-    #     products = item.get("products") or []
-    #     # TODO: уточнить единицы измерения цены (Ozon часто отдаёт копейки)
-    #     total = sum(
-    #         float(p.get("price") or 0) * float(p.get("quantity") or 1)
-    #         for p in products
-    #     )
-    #     return MarketplaceOrderCreate(
-    #         external_order_id=str(
-    #             item.get("posting_number") or item.get("order_id") or ""
-    #         ),
-    #         status=str(item.get("status") or "unknown"),
-    #         total=total,
-    #         created_at=self._parse_datetime(item.get("in_process_at")),
-    #         buyer_data=(
-    #             item.get("buyer")
-    #             if isinstance(item.get("buyer"), dict)
-    #             else None
-    #         ),
-    #         raw_payload=item,
-    #         items=[
-    #             MarketplaceOrderItemCreate(
-    #                 sku=str(p.get("sku") or ""),
-    #                 title=p.get("name"),
-    #                 quantity=float(p.get("quantity") or 1),
-    #                 price=float(p.get("price") or 0),
-    #             )
-    #             for p in products
-    #         ],
-    #     )
-
-    # @staticmethod
-    # def _parse_datetime(value: Any) -> datetime | None:
-    #     """Парсит дату из ответа Ozon."""
-    #     if not value:
-    #         return None
-    #     if isinstance(value, datetime):
-    #         return value
-    #     try:
-    #         return datetime.fromisoformat(
-    #             str(value).replace("Z", "+00:00")
-    #         )
-    #     except ValueError:
-    #         logger.warning("Не удалось распарсить дату Ozon: %s", value)
-    #         return None
+    #     return self._map_order(result)

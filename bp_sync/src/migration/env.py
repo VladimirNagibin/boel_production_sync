@@ -19,24 +19,16 @@ from models.deal_models import AdditionalInfo, Deal  # noqa: F401
 from models.delivery_note_models import DeliveryNote  # noqa: F401
 from models.invoice_models import Invoice  # noqa: F401
 from models.lead_models import Lead  # noqa: F401
-# from models.marketplace_models import (  # noqa: F401
-#     MarketplaceAccount,
-#     MarketplaceOrder,
-#     MarketplaceOrderItem,
-#     MarketplaceSyncRun,
-# )
+from models.marketplace_models import (  # noqa: F401
+    MarketplaceAccount,
+    MarketplaceCategory,
+    MarketplaceWarehouse,
+)
 from models.numbering import NumberingRule  # noqa: F401
 from models.price_permission_models import (  # noqa: F401
     InvoiceBusy,
     PricePermission,
 )
-from models.references import Industry  # noqa: F401
-from models.references import InvoiceStage  # noqa: F401
-from models.references import LeadStatus  # noqa: F401
-from models.references import MainActivity  # noqa: F401
-from models.references import ShippingCompany  # noqa: F401
-from models.references import Source  # noqa: F401
-from models.references import Warehouse  # noqa: F401
 from models.references import (  # noqa: F401
     AdditionalResponsible,
     Category,
@@ -49,7 +41,14 @@ from models.references import (  # noqa: F401
     DefectType,
     Department,
     Emploees,
+    Industry,
+    InvoiceStage,
+    LeadStatus,
+    MainActivity,
     Measure,
+    ShippingCompany,
+    Source,
+    Warehouse,
 )
 from models.timeline_comment_models import TimelineComment  # noqa: F401
 from models.user_models import Manager, User  # noqa: F401

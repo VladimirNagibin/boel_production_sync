@@ -1,17 +1,10 @@
 """Оркестрация загрузки заказов маркетплейсов и синхронизации сделок."""
 
-from datetime import datetime, timedelta, timezone
+import uuid
 from typing import Any
 
-from fastapi import Request
-
-from core.logger import logger
-from core.settings import settings
-from models.enums import MarketplaceEnum, MarketplaceSyncStatusEnum
-# from models.marketplace_models import MarketplaceAccount
-# from schemas.marketplace_schemas import MarketplaceOrderCreate
+from models.enums import MarketplaceEnum
 from services.deals.deal_services import DealClient
-from services.exceptions import ConflictException, MarketplaceSyncError
 
 from .marketplace_deal_mapper import MarketplaceDealMapper
 from .marketplace_repository import MarketplaceRepository
@@ -24,11 +17,57 @@ class MarketplaceService:
     def __init__(
         self,
         repository: MarketplaceRepository,
-        deal_client: DealClient,
+        deal_client: DealClient | None = None,
     ) -> None:
         self.repository = repository
         self.deal_client = deal_client
         self.mapper = MarketplaceDealMapper()
+
+    async def get_category_tree(
+        self,
+        *,
+        marketplace: MarketplaceEnum = MarketplaceEnum.OZON,
+        account_id: uuid.UUID | None = None,
+        language: str = "RU",
+    ) -> dict[str, Any]:
+        """Возвращает дерево категорий активного кабинета маркетплейса."""
+        normalized_language = language.upper()
+        if account_id is not None:
+            account = await self.repository.get_account(account_id)
+            if account is None:
+                raise LookupError(f"Кабинет {account_id} не найден")
+            account_marketplace = MarketplaceEnum(account.marketplace)
+            if account_marketplace != marketplace:
+                raise ValueError(
+                    f"Кабинет {account_id} относится к "
+                    f"{account_marketplace.value}, а запрошен "
+                    f"{marketplace.value}"
+                )
+        else:
+            account = await self.repository.get_active_account_for_marketplace(
+                marketplace
+            )
+            if account is None:
+                raise LookupError(
+                    f"Нет активного кабинета для {marketplace.value}"
+                )
+
+        if not account.is_active or account.is_deleted_in_bitrix:
+            raise ValueError(f"Кабинет {account.id} отключён")
+
+        account_marketplace = MarketplaceEnum(account.marketplace)
+        provider = get_provider(account_marketplace)
+        tree = await provider.get_category_tree(
+            account, language=normalized_language
+        )
+        return {
+            "marketplace": account_marketplace.value,
+            "account_id": str(account.id),
+            "account_name": account.name,
+            "language": normalized_language,
+            "count": len(tree),
+            "tree": tree,
+        }
 
     # async def sync_accounts(
     #     self, since: datetime | None = None

@@ -43,6 +43,14 @@ from .invoices.invoice_services import InvoiceClient
 from .leads.lead_bitrix_services import LeadBitrixClient
 from .leads.lead_repository import LeadRepository
 from .leads.lead_services import LeadClient
+from .marketplaces.marketplace_category_repository import (
+    MarketplaceCategoryRepository,
+)
+from .marketplaces.marketplace_category_services import (
+    MarketplaceCategoryService,
+)
+from .marketplaces.marketplace_repository import MarketplaceRepository
+from .marketplaces.marketplace_services import MarketplaceService
 from .numbering.numbering_service import NumberingService
 from .products.code_services import CodeService
 from .products.product_bitrix_services import ProductBitrixClient
@@ -57,8 +65,6 @@ from .token_services.token_storage import TokenStorage
 from .users.user_bitrix_services import UserBitrixClient
 from .users.user_repository import UserRepository
 from .users.user_services import UserClient
-from .marketplaces.marketplace_repository import MarketplaceRepository
-from .marketplaces.marketplace_services import MarketplaceService
 
 ModelBase = TypeVar("ModelBase", bound=DeclarativeBase)
 
@@ -334,6 +340,27 @@ async def create_marketplace_service() -> MarketplaceService:
     )
 
 
+async def create_marketplace_tree_service() -> MarketplaceService:
+    """Сервис получения дерева категорий без зависимости от сделок."""
+    return MarketplaceService(
+        repository=await create_marketplace_repository(),
+        deal_client=None,
+    )
+
+
+async def create_marketplace_category_repository() -> (
+    MarketplaceCategoryRepository
+):
+    return MarketplaceCategoryRepository(get_session_context())
+
+
+async def create_marketplace_category_service() -> MarketplaceCategoryService:
+    return MarketplaceCategoryService(
+        repository=await create_marketplace_category_repository(),
+        marketplace_service=await create_marketplace_tree_service(),
+    )
+
+
 async def get_service(service_name: str) -> Any:
     """Получает сервис из реестра или создает новый"""
     cache = _services_cache_ctx.get()
@@ -500,6 +527,16 @@ async def get_measure_repository_dep() -> MeasureRepository:
 async def get_marketplace_service_dep() -> MarketplaceService:
     client = await get_service("marketplace_service")
     return cast(MarketplaceService, client)
+
+
+async def get_marketplace_tree_service_dep() -> MarketplaceService:
+    client = await get_service("marketplace_tree_service")
+    return cast(MarketplaceService, client)
+
+
+async def get_marketplace_category_service_dep() -> MarketplaceCategoryService:
+    client = await get_service("marketplace_category_service")
+    return cast(MarketplaceCategoryService, client)
 
 
 async def get_deal_repository_dep() -> DealRepository:

@@ -13,7 +13,7 @@ from admin.authenticate import BasicAuthBackend
 from api.v1.accounting_documents import account_router
 from api.v1.b24.b24_router import b24_router
 from api.v1.invoice_tasks import invoice_tasks_router
-# from api.v1.marketplaces import marketplaces_router
+from api.v1.marketplaces import marketplaces_router
 from api.v1.messages import messages_router
 from api.v1.numbering import numbering_router
 from api.v1.reports import reports_router
@@ -23,6 +23,7 @@ from core.logger import LOGGING, logger
 from core.settings import settings
 from db import redis
 from db.postgres import engine
+from services.marketplaces.transport import close_shared_http_client
 from services.rabbitmq_client import get_rabbitmq
 
 # from cryptography.fernet import Fernet
@@ -74,6 +75,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await _init_redis()
     await _init_rabbitmq()
     yield
+    await close_shared_http_client()
     await _shutdown_redis()
     await _shutdown_rabbitmq()
 
@@ -127,11 +129,11 @@ app.include_router(
     prefix="/api/v1/account",
     tags=["account"],
 )
-# app.include_router(
-#     marketplaces_router,
-#     prefix="/api/v1/marketplaces",
-#     tags=["marketplaces"],
-# )
+app.include_router(
+    marketplaces_router,
+    prefix="/api/v1/marketplaces",
+    tags=["marketplaces"],
+)
 app.include_router(test_router, prefix="/api/v1/test", tags=["test"])
 
 auth_backend = BasicAuthBackend()

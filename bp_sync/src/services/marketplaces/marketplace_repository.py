@@ -3,21 +3,12 @@
 """
 
 import uuid
-from datetime import datetime, timezone
-from typing import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.logger import logger
-from models.enums import MarketplaceSyncStatusEnum
-# from models.marketplace_models import (
-#     MarketplaceAccount,
-#     MarketplaceOrder,
-#     MarketplaceOrderItem,
-#     MarketplaceSyncRun,
-# )
-# from schemas.marketplace_schemas import MarketplaceOrderCreate
+from models.enums import MarketplaceEnum, MarketplacePurposeEnum
+from models.marketplace_models import MarketplaceAccount
 
 
 class MarketplaceRepository:
@@ -26,38 +17,51 @@ class MarketplaceRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    # async def get_account(
-    #     self, account_id: uuid.UUID
-    # ) -> MarketplaceAccount | None:
-    #     """Возвращает кабинет по ID."""
-    #     stmt = select(MarketplaceAccount).where(
-    #         MarketplaceAccount.id == account_id
-    #     )
-    #     result = await self.session.execute(stmt)
-    #     return result.scalar_one_or_none()
+    async def get_account(
+        self, account_id: uuid.UUID
+    ) -> MarketplaceAccount | None:
+        """Возвращает кабинет по ID."""
+        stmt = select(MarketplaceAccount).where(
+            MarketplaceAccount.id == account_id
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
 
-    # async def get_active_accounts(self) -> Sequence[MarketplaceAccount]:
-    #     """Возвращает все активные кабинеты."""
-    #     stmt = select(MarketplaceAccount).where(
-    #         MarketplaceAccount.is_active.is_(True)
-    #     )
-    #     result = await self.session.execute(stmt)
-    #     return result.scalars().all()
+    async def get_active_account_for_marketplace(
+        self, marketplace: MarketplaceEnum
+    ) -> MarketplaceAccount | None:
+        """Возвращает активный кабинет маркетплейса.
 
-    # async def get_first_account_by_marketplace(
-    #     self, marketplace: str
-    # ) -> MarketplaceAccount | None:
-    #     """Возвращает первый активный кабинет маркетплейса."""
-    #     stmt = (
-    #         select(MarketplaceAccount)
-    #         .where(
-    #             MarketplaceAccount.marketplace == marketplace,
-    #             MarketplaceAccount.is_active.is_(True),
-    #         )
-    #         .limit(1)
-    #     )
-    #     result = await self.session.execute(stmt)
-    #     return result.scalar_one_or_none()
+        Для задач контента приоритет у назначения ``content``, затем
+        ``orders``: один и тот же Client-Id/API-Key Ozon подходит для
+        дерева категорий, даже если отдельной записи content ещё нет.
+        """
+        purpose_priority = case(
+            (
+                MarketplaceAccount.purpose == MarketplacePurposeEnum.CONTENT,
+                0,
+            ),
+            (
+                MarketplaceAccount.purpose == MarketplacePurposeEnum.ORDERS,
+                1,
+            ),
+            else_=2,
+        )
+        stmt = (
+            select(MarketplaceAccount)
+            .where(
+                MarketplaceAccount.marketplace == marketplace,
+                MarketplaceAccount.is_active.is_(True),
+                MarketplaceAccount.is_deleted_in_bitrix.is_(False),
+            )
+            .order_by(
+                purpose_priority,
+                MarketplaceAccount.created_at.asc(),
+            )
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
 
     # async def get_order_by_external_id(
     #     self, account_id: uuid.UUID, external_order_id: str
