@@ -1,0 +1,488 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+{% if product %}
+<div class="detail-head">
+    <div class="detail-head__main">
+        <a class="back-link" href="/marketplace/products">
+            {{ icon('chevron-left', 16) }}
+            Все товары
+        </a>
+        <p class="eyebrow">
+            {{ product.marketplace_label }}
+            {% if product.account_name and product.account_name != '—' %}
+            <span class="dot-sep">·</span> {{ product.account_name }}
+            {% endif %}
+        </p>
+        <h1>{{ product.name }}</h1>
+        <div class="status-stack detail-badges">
+            <span class="pill pill--{{ product.status_tone }}">{{ product.status_label }}</span>
+            {% if product.is_autoarchived %}
+            <span class="pill pill--warning">Автоархив</span>
+            {% endif %}
+            {% if product.substatus_label %}
+            <span class="pill pill--{{ product.substatus_tone }}">{{ product.substatus_label }}</span>
+            {% endif %}
+            {% if not product.is_active %}
+            <span class="pill pill--danger">Неактивен</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" href="/admin/market-product/details/{{ product.id }}" target="_blank" rel="noopener">
+            {{ icon('settings', 16) }}
+            В админке
+        </a>
+        <a class="btn btn-primary" href="/admin/marketplace-products/sync" target="_blank" rel="noopener">
+            {{ icon('refresh', 16) }}
+            Синхронизировать
+        </a>
+    </div>
+</div>
+
+<section class="card detail-hero">
+    <div class="detail-gallery">
+        {% if product.images_all %}
+        <p class="card__eyebrow">
+            Изображения
+            <span class="detail-gallery__count">{{ product.images_all|length }}</span>
+        </p>
+        <div class="detail-gallery__grid">
+            {% for image in product.images_all %}
+            <button class="detail-gallery__thumb" type="button" data-lightbox-open data-index="{{ loop.index0 }}" data-full-src="{{ image }}" aria-label="Открыть изображение {{ loop.index }} в полном размере" title="Открыть в полном размере">
+                <img src="{{ image }}" alt="{{ product.name if loop.first else '' }}" loading="lazy" onerror="this.style.display='none'; this.parentElement.classList.add('is-empty');">
+            </button>
+            {% endfor %}
+        </div>
+        {% if product.videos %}
+        <p class="detail-gallery__hint">
+            {{ icon('image', 14) }}
+            Видео: {{ product.videos|length }}
+        </p>
+        {% endif %}
+        {% else %}
+        <div class="detail-gallery__empty">
+            {{ icon('image', 32) }}
+            <span>Изображения не загружены</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="detail-summary">
+        <div class="detail-summary__block">
+            <p class="card__eyebrow">Описание</p>
+            {% if product.description_text %}
+            <p class="detail-description">{{ product.description_text }}</p>
+            {% else %}
+            <p class="muted">Описание не заполнено.</p>
+            {% endif %}
+        </div>
+        <dl class="detail-facts">
+            <div>
+                <dt>Артикул продавца</dt>
+                <dd class="mono">{{ product.offer_id }}</dd>
+            </div>
+            <div>
+                <dt>SKU</dt>
+                <dd class="mono">{{ product.sku_display }}</dd>
+            </div>
+            <div>
+                <dt>ID товара на площадке</dt>
+                <dd class="mono">{{ product.marketplace_product_id or '—' }}</dd>
+            </div>
+            <div>
+                <dt>Бренд</dt>
+                <dd>{{ product.brand_display }}</dd>
+            </div>
+            <div>
+                <dt>Маркетплейс</dt>
+                <dd>{{ product.marketplace_label }}</dd>
+            </div>
+            <div>
+                <dt>Кабинет</dt>
+                <dd>
+                    {{ product.account_name }}
+                    {% if product.account_meta %}<small>{{ product.account_meta }}</small>{% endif %}
+                </dd>
+            </div>
+            <div>
+                <dt>Категория / тип площадки</dt>
+                <dd class="mono">{{ product.category_external_display }}</dd>
+            </div>
+            <div>
+                <dt>Обновлён на площадке</dt>
+                <dd>{{ product.source_updated_at|format_datetime }}</dd>
+            </div>
+        </dl>
+    </div>
+</section>
+
+<div class="detail-columns">
+    <div class="detail-main">
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <p class="card__eyebrow">Свойства</p>
+                    <h2 class="card__title">Характеристики товара</h2>
+                </div>
+                <span class="sync-status">{{ product.attributes_count }} свойств</span>
+            </div>
+            {% if product.attributes_view %}
+            <div class="attr-list">
+                {% for attribute in product.attributes_view %}
+                <div class="attr-row">
+                    <div class="attr-row__name">
+                        <span>{{ attribute.name }}</span>
+                        <small class="mono">ID {{ attribute.id }}</small>
+                    </div>
+                    <div class="attr-row__value">{{ attribute.value_text if attribute.values else '—' }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state empty-state--compact">
+                <span class="empty-state__icon">{{ icon('tag', 22) }}</span>
+                <strong>Характеристики не загружены</strong>
+                <p>Запустите синхронизацию товаров, чтобы получить свойства карточки из Ozon.</p>
+            </div>
+            {% endif %}
+        </section>
+
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <p class="card__eyebrow">SKU и штрихкоды</p>
+                    <h2 class="card__title">Варианты товара</h2>
+                </div>
+                <span class="sync-status">{{ product.variants_view|length }} вар.</span>
+            </div>
+            {% if product.variants_view %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>SKU</th>
+                            <th>Внешний ID</th>
+                            <th>Артикул продавца</th>
+                            <th>Штрихкоды</th>
+                            <th>Размер</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for variant in product.variants_view %}
+                        <tr>
+                            <td><span class="mono">{{ variant.sku_display }}</span></td>
+                            <td><span class="mono">{{ variant.external_variant_id or '—' }}</span></td>
+                            <td>{{ variant.seller_sku or '—' }}</td>
+                            <td><span class="mono">{{ variant.barcodes_display }}</span></td>
+                            <td>{{ variant.tech_size or variant.size_name or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="muted">Варианты и SKU не указаны.</p>
+            {% endif %}
+            {% if product.videos %}
+            <div class="detail-links">
+                <p class="card__eyebrow">Видео</p>
+                {% for video in product.videos %}
+                <a class="link" href="{{ video }}" target="_blank" rel="noopener">
+                    {{ icon('external', 14) }}
+                    Видео {{ loop.index }}
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <p class="card__eyebrow">Проблемы и видимость</p>
+                    <h2 class="card__title">Ошибки и доступность</h2>
+                </div>
+                {% if product.errors_count %}
+                <span class="pill pill--danger">{{ product.errors_count }} ошибок</span>
+                {% else %}
+                <span class="pill pill--success">{{ icon('check', 13) }} Ошибок нет</span>
+                {% endif %}
+            </div>
+            {% if product.errors_view %}
+            <div class="error-list">
+                {% for error in product.errors_view %}
+                <div class="detail-error detail-error--{{ error.tone }}">
+                    <div class="detail-error__head">
+                        <span class="pill pill--{{ error.tone }} pill--xs">{{ error.level_label }}</span>
+                        {% if error.attribute_name %}
+                        <span class="detail-error__attr">{{ error.attribute_name }}</span>
+                        {% endif %}
+                    </div>
+                    <p>{{ error.text }}</p>
+                    {% if error.code is not none %}
+                    <small class="mono">код {{ error.code }}</small>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="detail-subhead">
+                <h3>Доступность по SKU</h3>
+            </div>
+            {% if product.availabilities_view %}
+            <div class="availability-list">
+                {% for item in product.availabilities_view %}
+                <div class="availability-row">
+                    <div class="availability-row__head">
+                        <span class="mono">SKU {{ item.sku }}</span>
+                        <span class="pill pill--neutral pill--xs">{{ item.source }}</span>
+                        <span class="pill pill--{{ item.tone }} pill--xs">{{ item.availability_label }}</span>
+                    </div>
+                    {% if item.reasons %}
+                    <ul class="detail-reasons">
+                        {% for reason in item.reasons %}
+                        <li>{{ reason }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% elif product.availability_reasons %}
+            <ul class="detail-reasons">
+                {% for reason in product.availability_reasons %}
+                <li>{{ reason }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted">Ограничений доступности нет.</p>
+            {% endif %}
+
+            <dl class="detail-flags">
+                <div>
+                    <dt>Есть цена</dt>
+                    <dd>{{ product.has_price_display }}</dd>
+                </div>
+                <div>
+                    <dt>Есть остаток</dt>
+                    <dd>{{ product.has_stock_display }}</dd>
+                </div>
+                <div>
+                    <dt>Активен</dt>
+                    <dd>{{ product.is_active_display }}</dd>
+                </div>
+                <div>
+                    <dt>Архив</dt>
+                    <dd>{{ product.is_archived_display }}</dd>
+                </div>
+                <div>
+                    <dt>Автоархив</dt>
+                    <dd>{{ product.is_autoarchived_display }}</dd>
+                </div>
+                <div>
+                    <dt>Требует маркировки</dt>
+                    <dd>{{ product.requires_marking_display }}</dd>
+                </div>
+                <div>
+                    <dt>18+</dt>
+                    <dd>{{ product.is_adult_display }}</dd>
+                </div>
+                <div>
+                    <dt>Мест в упаковке</dt>
+                    <dd>{{ product.box_count_display }}</dd>
+                </div>
+            </dl>
+        </section>
+    </div>
+
+    <aside class="detail-side">
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <p class="card__eyebrow">Площадка</p>
+                    <h2 class="card__title">Статус и модерация</h2>
+                </div>
+            </div>
+            <dl class="detail-props">
+                <div class="detail-prop">
+                    <dt>Статус в кабинете</dt>
+                    <dd>{{ product.status_name or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Описание статуса</dt>
+                    <dd>{{ product.status_description or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Подсказка статуса</dt>
+                    <dd>{{ product.status_tooltip or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Группа статуса</dt>
+                    <dd>{{ product.status_label }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Подстатус</dt>
+                    <dd>{{ product.substatus_label or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Сырой статус</dt>
+                    <dd class="mono">{{ product.status or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Модерация</dt>
+                    <dd class="mono">{{ product.moderate_status or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Валидация</dt>
+                    <dd class="mono">{{ product.validation_status or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Ошибка статуса</dt>
+                    <dd>{{ product.status_failed or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Создан на площадке</dt>
+                    <dd>{{ product.status_is_created_display }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Обновлён статус</dt>
+                    <dd>{{ product.status_updated_at|format_datetime }}</dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <p class="card__eyebrow">Логистика</p>
+                    <h2 class="card__title">Габариты и вес</h2>
+                </div>
+            </div>
+            <dl class="detail-props">
+                <div class="detail-prop">
+                    <dt>Длина</dt>
+                    <dd>{{ '%.2f'|format(product.length_cm)|replace('.00', '') if product.length_cm is not none else '—' }}{% if product.length_cm is not none %} см{% endif %}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Ширина</dt>
+                    <dd>{{ '%.2f'|format(product.width_cm)|replace('.00', '') if product.width_cm is not none else '—' }}{% if product.width_cm is not none %} см{% endif %}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Высота</dt>
+                    <dd>{{ '%.2f'|format(product.height_cm)|replace('.00', '') if product.height_cm is not none else '—' }}{% if product.height_cm is not none %} см{% endif %}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Габариты</dt>
+                    <dd>{{ product.dimensions_display }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Вес</dt>
+                    <dd>{{ product.weight_display }}</dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <p class="card__eyebrow">Система</p>
+                    <h2 class="card__title">Служебные данные</h2>
+                </div>
+            </div>
+            <dl class="detail-props">
+                <div class="detail-prop">
+                    <dt>ID записи</dt>
+                    <dd class="mono">{{ product.id }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>ID кабинета</dt>
+                    <dd class="mono">{{ product.account_id }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Категория (внутр. ID)</dt>
+                    <dd class="mono">{{ product.market_category_id or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Тип (внутр. ID)</dt>
+                    <dd class="mono">{{ product.market_type_id or '—' }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Категория / тип Ozon</dt>
+                    <dd class="mono">{{ product.category_external_display }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Создан в БД</dt>
+                    <dd>{{ product.created_at|format_datetime }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Обновлён в БД</dt>
+                    <dd>{{ product.updated_at|format_datetime }}</dd>
+                </div>
+                <div class="detail-prop">
+                    <dt>Синхронизирован</dt>
+                    <dd>{{ product.last_synced_at|format_datetime }}</dd>
+                </div>
+                {% if product.last_sync_error %}
+                <div class="detail-prop">
+                    <dt>Ошибка синхронизации</dt>
+                    <dd>{{ product.last_sync_error }}</dd>
+                </div>
+                {% endif %}
+            </dl>
+        </section>
+    </aside>
+</div>
+
+<details class="card json-card">
+    <summary>
+        {{ icon('tag', 16) }}
+        Исходные данные товара (payload)
+        <span class="json-card__hint">JSON от площадки</span>
+    </summary>
+    <pre class="json-view">{{ product.payload_json }}</pre>
+</details>
+
+{% if product.images_all %}
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Просмотр изображения">
+    <div class="lightbox__backdrop" data-lightbox-close></div>
+    <div class="lightbox__content">
+        <button class="lightbox__close" type="button" data-lightbox-close aria-label="Закрыть просмотр">
+            {{ icon('close', 22) }}
+        </button>
+        {% if product.images_all|length > 1 %}
+        <button class="lightbox__nav lightbox__nav--prev" type="button" data-lightbox-prev aria-label="Предыдущее изображение">
+            {{ icon('chevron-left', 24) }}
+        </button>
+        {% endif %}
+        <figure class="lightbox__figure">
+            <img class="lightbox__image" id="lightboxImage" src="" alt="{{ product.name }}" data-lightbox-image>
+            <figcaption class="lightbox__caption">
+                <span id="lightboxCounter"></span>
+                <a class="lightbox__original" id="lightboxOriginal" href="#" target="_blank" rel="noopener">
+                    Открыть оригинал
+                    {{ icon('external', 13) }}
+                </a>
+            </figcaption>
+        </figure>
+        {% if product.images_all|length > 1 %}
+        <button class="lightbox__nav lightbox__nav--next" type="button" data-lightbox-next aria-label="Следующее изображение">
+            {{ icon('chevron-right', 24) }}
+        </button>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <span class="empty-state__icon">{{ icon('box', 24) }}</span>
+        <strong>Товар не найден</strong>
+        <p>Карточка могла быть удалена или ссылка устарела.</p>
+        <a class="btn btn-primary" href="/marketplace/products">К списку товаров</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

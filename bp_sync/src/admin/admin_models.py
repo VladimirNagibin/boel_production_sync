@@ -1,6 +1,7 @@
 from typing import Type
 
 from sqladmin import Admin
+from sqlalchemy import String, cast, or_, select
 from wtforms import Form
 
 # from .mixins import AdminListAndDetailMixin
@@ -18,8 +19,15 @@ from models.marketplace_models import (  # noqa: F401
     MarketplaceAccount,
     MarketplaceCategory,
     MarketplaceWarehouse,
+    MarketProduct,
+    MarketProductVariant,
 )
 from models.numbering import NumberingRule  # noqa: F401
+from models.onec_models import (  # noqa: F401
+    OneCGroup,
+    OneCProduct,
+    OneCProductMarketplaceLink,
+)
 from models.price_permission_models import (  # noqa: F401
     InvoiceBusy,
     PricePermission,
@@ -54,6 +62,7 @@ from .deal_admin_model import DealAdmin
 from .deal_export_admin import DealExportAdmin
 from .invoice_admin_model import InvoiceAdmin
 from .marketplace_category_admin import MarketplaceCategorySyncAdmin
+from .marketplace_product_admin import MarketProductSyncAdmin
 
 # from wtforms import Form, StringField
 # from wtforms.validators import Optional
@@ -1054,6 +1063,325 @@ class MarketplaceWarehouseAdmin(
 #     icon = "fa-solid fa-arrows-rotate"
 
 
+class MarketProductAdmin(
+    BaseAdmin, model=MarketProduct
+):  # type: ignore[call-arg]
+    name = "Товар маркетплейса"
+    name_plural = "Товары маркетплейсов"
+    category = "Маркетплейсы"
+    column_list = [
+        "marketplace",
+        "account_id",
+        "offer_id",
+        "marketplace_product_id",
+        "name",
+        "status_group",
+        "status_substatus",
+        "status_name",
+        "status_description",
+        "errors",
+        "availability_reasons",
+        "is_archived",
+        "is_autoarchived",
+        "is_active",
+    ]
+    column_formatters = {
+        "status_group": lambda m, a: m.status_display,
+        "status_substatus": lambda m, a: m.substatus_display or "—",
+        "errors": lambda m, a: m.errors_summary or "—",
+        "availability_reasons": lambda m, a: m.availability_summary or "—",
+    }
+    column_formatters_detail = {
+        "status_group": lambda m, a: m.status_display,
+        "status_substatus": lambda m, a: m.substatus_display or "—",
+        "errors": lambda m, a: m.errors_summary or "—",
+        "availability_reasons": lambda m, a: m.availability_summary or "—",
+    }
+    column_labels = {
+        "marketplace": "Маркетплейс",
+        "account_id": "Кабинет (ID)",
+        "account": "Кабинет",
+        "market_category_id": "Категория (ID)",
+        "category": "Категория",
+        "market_type_id": "Тип товара (ID)",
+        "product_type": "Тип товара",
+        "offer_id": "Артикул продавца",
+        "marketplace_product_id": "ID на площадке",
+        "marketplace_sku": "SKU площадки",
+        "group_id": "Группа вариантов",
+        "vendor_code": "Артикул производителя",
+        "name": "Название",
+        "description": "Описание",
+        "brand": "Бренд",
+        "primary_image_url": "Главное изображение",
+        "images": "Изображения",
+        "videos": "Видео",
+        "attributes": "Характеристики",
+        "payload": "Исходные данные",
+        "length_cm": "Длина, см",
+        "width_cm": "Ширина, см",
+        "height_cm": "Высота, см",
+        "weight_kg": "Вес, кг",
+        "box_count": "Коробок",
+        "is_archived": "В архиве",
+        "is_autoarchived": "Автоархив",
+        "is_active": "Активен",
+        "status": "Технический статус",
+        "status_group": "Статус",
+        "status_substatus": "Подстатус",
+        "status_name": "Статус площадки",
+        "status_description": "Описание статуса",
+        "status_tooltip": "Подсказка статуса",
+        "status_failed": "Ошибка статуса",
+        "moderate_status": "Модерация",
+        "validation_status": "Валидация",
+        "status_is_created": "Карточка создана",
+        "status_updated_at": "Обновлён статус",
+        "errors": "Ошибки",
+        "availabilities": "Доступность",
+        "availability_reasons": "Причины скрытия",
+        "has_price": "Есть цена",
+        "has_stock": "Есть остаток",
+        "requires_marking": "Нужна маркировка",
+        "is_adult": "18+",
+        "source_updated_at": "Изменён на площадке",
+        "last_synced_at": "Синхронизирован",
+        "last_sync_error": "Ошибка синхронизации",
+    }
+    column_searchable_list = [
+        "offer_id",
+        "name",
+        "marketplace_product_id",
+        "marketplace_sku",
+        "brand",
+    ]
+
+    def search_query(self, stmt, term: str):
+        """Поиск товара по артикулу, SKU карточки/вариантов и штрихкоду."""
+        pattern = f"%{term.strip()}%"
+        variant_match = (
+            select(MarketProductVariant.id)
+            .where(
+                MarketProductVariant.product_id == MarketProduct.id,
+                or_(
+                    cast(
+                        MarketProductVariant.external_variant_id, String
+                    ).ilike(pattern),
+                    cast(MarketProductVariant.marketplace_sku, String).ilike(
+                        pattern
+                    ),
+                    cast(MarketProductVariant.seller_sku, String).ilike(
+                        pattern
+                    ),
+                    cast(MarketProductVariant.barcodes, String).ilike(pattern),
+                ),
+            )
+            .exists()
+        )
+        return stmt.where(
+            or_(
+                cast(MarketProduct.offer_id, String).ilike(pattern),
+                cast(MarketProduct.name, String).ilike(pattern),
+                cast(MarketProduct.marketplace_product_id, String).ilike(
+                    pattern
+                ),
+                cast(MarketProduct.marketplace_sku, String).ilike(pattern),
+                cast(MarketProduct.brand, String).ilike(pattern),
+                variant_match,
+            )
+        )
+
+    column_default_sort = [
+        ("marketplace", False),
+        ("name", False),
+    ]
+    column_sortable_list = [
+        "marketplace",
+        "offer_id",
+        "marketplace_product_id",
+        "name",
+        "brand",
+        "status_group",
+        "status_name",
+        "is_archived",
+        "is_autoarchived",
+        "is_active",
+        "last_synced_at",
+    ]
+    form_columns = [
+        "marketplace",
+        "account_id",
+        "market_category_id",
+        "market_type_id",
+        "offer_id",
+        "marketplace_product_id",
+        "marketplace_sku",
+        "group_id",
+        "vendor_code",
+        "name",
+        "description",
+        "brand",
+        "primary_image_url",
+        "images",
+        "videos",
+        "attributes",
+        "payload",
+        "length_cm",
+        "width_cm",
+        "height_cm",
+        "weight_kg",
+        "box_count",
+        "is_archived",
+        "is_autoarchived",
+        "is_active",
+        "status",
+        "status_group",
+        "status_substatus",
+        "status_name",
+        "status_description",
+        "status_tooltip",
+        "status_failed",
+        "moderate_status",
+        "validation_status",
+        "status_is_created",
+        "status_updated_at",
+        "errors",
+        "availabilities",
+        "availability_reasons",
+        "has_price",
+        "has_stock",
+        "requires_marking",
+        "is_adult",
+        "source_updated_at",
+    ]
+    column_details_list = [
+        "id",
+        "marketplace",
+        "account_id",
+        "account",
+        "market_category_id",
+        "category",
+        "market_type_id",
+        "product_type",
+        "offer_id",
+        "marketplace_product_id",
+        "marketplace_sku",
+        "group_id",
+        "vendor_code",
+        "name",
+        "description",
+        "brand",
+        "primary_image_url",
+        "images",
+        "videos",
+        "attributes",
+        "payload",
+        "length_cm",
+        "width_cm",
+        "height_cm",
+        "weight_kg",
+        "box_count",
+        "is_archived",
+        "is_autoarchived",
+        "is_active",
+        "status",
+        "status_group",
+        "status_substatus",
+        "status_name",
+        "status_description",
+        "status_tooltip",
+        "status_failed",
+        "moderate_status",
+        "validation_status",
+        "status_is_created",
+        "status_updated_at",
+        "errors",
+        "availabilities",
+        "availability_reasons",
+        "has_price",
+        "has_stock",
+        "requires_marking",
+        "is_adult",
+        "source_updated_at",
+        "last_synced_at",
+        "last_sync_error",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-box"
+
+
+class MarketProductVariantAdmin(
+    BaseAdmin, model=MarketProductVariant
+):  # type: ignore[call-arg]
+    name = "Вариант товара"
+    name_plural = "Варианты товаров"
+    category = "Маркетплейсы"
+    column_list = [
+        "product_id",
+        "external_variant_id",
+        "marketplace_sku",
+        "seller_sku",
+        "tech_size",
+        "size_name",
+        "sort_order",
+    ]
+    column_labels = {
+        "product_id": "Товар (ID)",
+        "product": "Товар",
+        "external_variant_id": "ID варианта",
+        "marketplace_sku": "SKU площадки",
+        "seller_sku": "Артикул продавца",
+        "tech_size": "Тех. размер",
+        "size_name": "Размер",
+        "barcodes": "Штрихкоды",
+        "sort_order": "Порядок",
+        "payload": "Исходные данные",
+    }
+    column_searchable_list = [
+        "external_variant_id",
+        "marketplace_sku",
+        "seller_sku",
+        "barcodes",
+        "tech_size",
+    ]
+    column_default_sort = [("product_id", False), ("sort_order", False)]
+    column_sortable_list = [
+        "product_id",
+        "external_variant_id",
+        "marketplace_sku",
+        "tech_size",
+        "sort_order",
+    ]
+    form_columns = [
+        "product_id",
+        "external_variant_id",
+        "marketplace_sku",
+        "seller_sku",
+        "tech_size",
+        "size_name",
+        "barcodes",
+        "sort_order",
+        "payload",
+    ]
+    column_details_list = [
+        "id",
+        "product_id",
+        "product",
+        "external_variant_id",
+        "marketplace_sku",
+        "seller_sku",
+        "tech_size",
+        "size_name",
+        "barcodes",
+        "sort_order",
+        "payload",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-tags"
+
+
 class MarketplaceCategoryAdmin(
     BaseAdmin, model=MarketplaceCategory
 ):  # type: ignore[call-arg]
@@ -1125,6 +1453,124 @@ class MarketplaceCategoryAdmin(
     icon = "fa-solid fa-sitemap"
 
 
+class OneCGroupAdmin(BaseAdmin, model=OneCGroup):  # type: ignore[call-arg]
+    """Админ-представление групп номенклатуры 1С."""
+
+    name = "Группа 1С"
+    name_plural = "Группы 1С"
+    category = "1С"
+    column_list = ["code", "name", "parent_id"]
+    column_labels = {
+        "id": "ID",
+        "code": "Код в 1С",
+        "name": "Наименование",
+        "parent_id": "Родитель (ID)",
+        "parent": "Родительская группа",
+        "payload": "Дополнительные поля",
+        "created_at": "Создана",
+        "updated_at": "Обновлена",
+    }
+    column_searchable_list = ["name", "code"]
+    column_default_sort = [("name", False), ("code", False)]
+    column_sortable_list = ["name", "code", "created_at"]
+    form_columns = ["name", "code", "parent_id", "payload"]
+    column_details_list = [
+        "id",
+        "name",
+        "code",
+        "parent_id",
+        "parent",
+        "payload",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-folder-tree"
+
+
+class OneCProductAdmin(BaseAdmin, model=OneCProduct):  # type: ignore[call-arg]
+    """Админ-представление товаров номенклатуры 1С."""
+
+    name = "Товар 1С"
+    name_plural = "Товары 1С"
+    category = "1С"
+    column_list = ["code", "name", "group_id"]
+    column_labels = {
+        "id": "ID",
+        "code": "Код в 1С",
+        "name": "Наименование",
+        "group_id": "Группа (ID)",
+        "group": "Группа 1С",
+        "payload": "Дополнительные поля",
+        "created_at": "Создан",
+        "updated_at": "Обновлён",
+    }
+    column_searchable_list = ["name", "code"]
+    column_default_sort = [("name", False), ("code", False)]
+    column_sortable_list = ["name", "code", "created_at"]
+    form_columns = ["name", "code", "group_id", "payload"]
+    column_details_list = [
+        "id",
+        "name",
+        "code",
+        "group_id",
+        "group",
+        "payload",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-cubes"
+
+
+class OneCProductMarketplaceLinkAdmin(
+    BaseAdmin, model=OneCProductMarketplaceLink
+):  # type: ignore[call-arg]
+    """Админ-представление связей товаров 1С с маркетплейсами."""
+
+    name = "Связь 1С ↔ маркетплейс"
+    name_plural = "Связи 1С ↔ маркетплейсы"
+    category = "1С"
+    column_list = [
+        "one_c_product_id",
+        "marketplace",
+        "offer_id",
+        "created_at",
+    ]
+    column_labels = {
+        "id": "ID",
+        "one_c_product_id": "Товар 1С (ID)",
+        "product": "Товар 1С",
+        "marketplace": "Маркетплейс",
+        "offer_id": "Артикул продавца",
+        "payload": "Дополнительные поля",
+        "created_at": "Создана",
+        "updated_at": "Обновлена",
+    }
+    column_searchable_list = ["offer_id"]
+    column_default_sort = [("marketplace", False), ("offer_id", False)]
+    column_sortable_list = [
+        "marketplace",
+        "offer_id",
+        "created_at",
+    ]
+    form_columns = [
+        "one_c_product_id",
+        "marketplace",
+        "offer_id",
+        "payload",
+    ]
+    column_details_list = [
+        "id",
+        "one_c_product_id",
+        "product",
+        "marketplace",
+        "offer_id",
+        "payload",
+        "created_at",
+        "updated_at",
+    ]
+    icon = "fa-solid fa-link"
+
+
 # Регистрация всех моделей
 def register_models(admin: Admin) -> None:
     # Основные сущности
@@ -1153,6 +1599,12 @@ def register_models(admin: Admin) -> None:
     admin.add_view(MarketplaceWarehouseAdmin)
     admin.add_view(MarketplaceCategoryAdmin)
     admin.add_view(MarketplaceCategorySyncAdmin)
+    admin.add_view(MarketProductAdmin)
+    admin.add_view(MarketProductVariantAdmin)
+    admin.add_view(MarketProductSyncAdmin)
+    admin.add_view(OneCGroupAdmin)
+    admin.add_view(OneCProductAdmin)
+    admin.add_view(OneCProductMarketplaceLinkAdmin)
     # admin.add_view(MarketplaceOrderAdmin)
     # admin.add_view(MarketplaceOrderItemAdmin)
     # admin.add_view(MarketplaceSyncRunAdmin)

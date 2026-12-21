@@ -12,16 +12,20 @@
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
+    Text,
     UniqueConstraint,
     false,
     text,
@@ -40,6 +44,8 @@ from models.enums import (
     MarketplaceEnum,
     MarketplaceEnvironmentEnum,
     MarketplacePurposeEnum,
+    MarketProductStatusEnum,
+    MarketProductSubstatusEnum,
 )
 
 if TYPE_CHECKING:
@@ -249,6 +255,11 @@ class MarketplaceAccount(Base):
     source: Mapped["Source | None"] = relationship("Source")
     warehouses: Mapped[list["MarketplaceWarehouse"]] = relationship(
         "MarketplaceWarehouse",
+        back_populates="account",
+        cascade="all, delete-orphan",
+    )
+    products: Mapped[list["MarketProduct"]] = relationship(
+        "MarketProduct",
         back_populates="account",
         cascade="all, delete-orphan",
     )
@@ -571,6 +582,493 @@ class MarketplaceCategory(Base):
             f"language={self.language}, node_type={self.node_type}, "
             f"external_id={self.external_id}, name={self.name!r}, "
             f"disabled={self.disabled})>"
+        )
+
+
+class MarketProduct(Base):
+    """Карточка товара маркетплейса в разрезе кабинета.
+
+    Одна запись — товар (листинг/оффер) конкретного маркетплейса в
+    конкретном кабинете ``MarketplaceAccount``. Общие поля сведены к
+    единой структуре для Ozon, Wildberries и Яндекс Маркета:
+
+    * ``offer_id`` — артикул продавца: Ozon ``offer_id``,
+      Wildberries ``vendorCode``, Яндекс Маркет ``offerId``;
+    * ``marketplace_product_id`` — ID карточки/листинга площадки:
+      Ozon ``product_id``, Wildberries ``nmID``, Яндекс Маркет
+      ``mapping.marketSku``;
+    * ``marketplace_sku`` — основной SKU площадки;
+    * ``group_id`` — группа вариантов: WB ``imtID``, Ozon
+      ``model_info.model_id``, Яндекс Маркет ``groupId``;
+    * ``market_category_id`` / ``market_type_id`` — ссылки на узлы
+      дерева ``MarketplaceCategory`` (категория и тип товара);
+    * ``attributes`` / ``images`` / ``videos`` / ``payload`` — JSONB:
+      характеристики и медиа в нормализованном виде плюс исходный
+      ответ площадки для провайдер-специфичных полей;
+    * габариты и вес приведены к каноническим единицам (см, кг).
+
+    Цены и остатки в карточке не хранятся — для них предназначены
+    отдельные модели (частые изменения и история).
+    """
+
+    __tablename__ = "market_products"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id",
+            "offer_id",
+            name="uq_market_products_account_offer",
+        ),
+        Index(
+            "uq_market_products_account_mp_id",
+            "account_id",
+            "marketplace_product_id",
+            unique=True,
+            postgresql_where=text("marketplace_product_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_market_products_mp_account",
+            "marketplace",
+            "account_id",
+        ),
+        Index(
+            "ix_market_products_mp_category",
+            "marketplace",
+            "market_category_id",
+        ),
+        Index(
+            "ix_market_products_mp_type",
+            "marketplace",
+            "market_type_id",
+        ),
+        Index(
+            "ix_market_products_mp_archived",
+            "marketplace",
+            "is_archived",
+        ),
+        Index(
+            "ix_market_products_mp_status_group",
+            "marketplace",
+            "status_group",
+        ),
+    )
+    # ----- Принадлежность -----
+    marketplace: Mapped[MarketplaceEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketplaceEnum,
+            name="marketplace_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        comment="Маркетплейс: ozon / wb / ym",
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("marketplace_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="Кабинет (набор доступов) маркетплейса",
+    )
+    market_category_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("marketplace_categories.id", ondelete="SET NULL"),
+        comment="Категория товара в дереве маркетплейса",
+    )
+    market_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("marketplace_categories.id", ondelete="SET NULL"),
+        comment="Тип товара в дереве маркетплейса (для Ozon — type)",
+    )
+    # ----- Идентификаторы -----
+    offer_id: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+        comment=(
+            "Артикул продавца: Ozon offer_id, WB vendorCode, "
+            "Яндекс Маркет offerId"
+        ),
+    )
+    marketplace_product_id: Mapped[str | None] = mapped_column(
+        String(128),
+        comment=(
+            "ID карточки/листинга на площадке: Ozon product_id, "
+            "WB nmID, Яндекс Маркет mapping.marketSku"
+        ),
+    )
+    marketplace_sku: Mapped[str | None] = mapped_column(
+        String(128),
+        comment="Основной SKU площадки: Ozon sku, Яндекс Маркет shopSku",
+    )
+    group_id: Mapped[str | None] = mapped_column(
+        String(128),
+        comment=(
+            "Группа вариантов: WB imtID, Ozon model_info.model_id, "
+            "Яндекс Маркет groupId"
+        ),
+    )
+    vendor_code: Mapped[str | None] = mapped_column(
+        String(255),
+        comment="Артикул производителя (Яндекс Маркет vendorCode)",
+    )
+    # ----- Контент -----
+    name: Mapped[str] = mapped_column(
+        String(512), nullable=False, comment="Название карточки товара"
+    )
+    description: Mapped[str | None] = mapped_column(
+        Text, comment="Описание товара"
+    )
+    brand: Mapped[str | None] = mapped_column(
+        String(255), comment="Бренд/производитель"
+    )
+    primary_image_url: Mapped[str | None] = mapped_column(
+        String(1024), comment="URL главного изображения"
+    )
+    images: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        comment="Список URL изображений в порядке площадки",
+    )
+    videos: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        comment="Список URL видео",
+    )
+    attributes: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        comment="Характеристики товара (нормализованный список)",
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment="Сырой ответ площадки по товару",
+    )
+    # ----- Габариты и вес в канонических единицах (см / кг) -----
+    length_cm: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2), comment="Длина упаковки, см"
+    )
+    width_cm: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2), comment="Ширина упаковки, см"
+    )
+    height_cm: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2), comment="Высота упаковки, см"
+    )
+    weight_kg: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 3), comment="Вес с упаковкой, кг"
+    )
+    box_count: Mapped[int | None] = mapped_column(
+        Integer, comment="Количество коробок (Яндекс Маркет boxCount)"
+    )
+    # ----- Флаги и статусы -----
+    is_archived: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default=false(),
+        comment="Товар в архиве на площадке",
+    )
+    is_active: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=True,
+        server_default=true(),
+        comment="Товар присутствует в последней синхронизации",
+    )
+    status: Mapped[str | None] = mapped_column(
+        String(64),
+        comment=(
+            "Технический статус карточки на площадке " "(Ozon statuses.status)"
+        ),
+    )
+    status_group: Mapped[MarketProductStatusEnum] = mapped_column(
+        postgresql.ENUM(
+            MarketProductStatusEnum,
+            name="market_product_status_enum",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
+        nullable=False,
+        default=MarketProductStatusEnum.READY_FOR_SALE,
+        server_default=text("'ready_for_sale'::market_product_status_enum"),
+        comment=(
+            "Основной статус в кабинете: в продаже, готовы к продаже, "
+            "сняты с продажи, архив"
+        ),
+    )
+    status_substatus: Mapped[MarketProductSubstatusEnum | None] = (
+        mapped_column(
+            postgresql.ENUM(
+                MarketProductSubstatusEnum,
+                name="market_product_substatus_enum",
+                values_callable=lambda enum: [member.value for member in enum],
+                create_type=False,
+            ),
+            comment=(
+                "Подстатус карточки: ошибки или на доработку "
+                "(по ошибкам валидации Ozon)"
+            ),
+        )
+    )
+    status_name: Mapped[str | None] = mapped_column(
+        String(255),
+        comment="Название статуса от площадки (Ozon statuses.status_name)",
+    )
+    status_description: Mapped[str | None] = mapped_column(
+        Text,
+        comment=(
+            "Описание статуса от площадки "
+            "(Ozon statuses.status_description)"
+        ),
+    )
+    status_tooltip: Mapped[str | None] = mapped_column(
+        Text,
+        comment="Подсказка к статусу (Ozon statuses.status_tooltip)",
+    )
+    status_failed: Mapped[str | None] = mapped_column(
+        String(128),
+        comment="Статус, в котором возникла ошибка (Ozon status_failed)",
+    )
+    moderate_status: Mapped[str | None] = mapped_column(
+        String(64),
+        comment="Статус модерации (Ozon statuses.moderate_status)",
+    )
+    validation_status: Mapped[str | None] = mapped_column(
+        String(64),
+        comment="Статус валидации (Ozon statuses.validation_status)",
+    )
+    status_is_created: Mapped[bool | None] = mapped_column(
+        Boolean,
+        comment="Карточка создана корректно (Ozon statuses.is_created)",
+    )
+    status_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="Время изменения статуса на площадке",
+    )
+    is_autoarchived: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+        comment="Товар архивирован автоматически",
+    )
+    errors: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        comment="Ошибки и замечания карточки от площадки",
+    )
+    availabilities: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        comment="Доступность товара по SKU и схемам работы",
+    )
+    availability_reasons: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        comment="Причины скрытия/недоступности товара (тексты)",
+    )
+    has_price: Mapped[bool | None] = mapped_column(
+        Boolean,
+        comment="У товара установлена цена (visibility_details)",
+    )
+    has_stock: Mapped[bool | None] = mapped_column(
+        Boolean,
+        comment="У товара есть остаток (visibility_details)",
+    )
+    requires_marking: Mapped[bool | None] = mapped_column(
+        comment="Требуется маркировка (WB needKiz, YM markingDeclared)"
+    )
+    is_adult: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default=false(),
+        comment="Товар 18+",
+    )
+    # ----- Синхронизация -----
+    source_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="Дата изменения карточки на площадке",
+    )
+    last_synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="Когда карточка последний раз синхронизирована",
+    )
+    last_sync_error: Mapped[str | None] = mapped_column(
+        String(1024), comment="Ошибка последней синхронизации карточки"
+    )
+    # ----- Связи -----
+    account: Mapped["MarketplaceAccount"] = relationship(
+        "MarketplaceAccount", back_populates="products"
+    )
+    category: Mapped["MarketplaceCategory | None"] = relationship(
+        "MarketplaceCategory",
+        foreign_keys=[market_category_id],
+    )
+    product_type: Mapped["MarketplaceCategory | None"] = relationship(
+        "MarketplaceCategory",
+        foreign_keys=[market_type_id],
+    )
+    variants: Mapped[list["MarketProductVariant"]] = relationship(
+        "MarketProductVariant",
+        back_populates="product",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    @property
+    def status_display(self) -> str:
+        """Человекочитаемый основной статус товара."""
+        value = self.status_group
+        if isinstance(value, MarketProductStatusEnum):
+            value = value.value
+        return MarketProductStatusEnum.get_display_name(
+            str(value or "ready_for_sale")
+        )
+
+    @property
+    def substatus_display(self) -> str:
+        """Человекочитаемый подстатус товара."""
+        value = self.status_substatus
+        if value is None:
+            return ""
+        if isinstance(value, MarketProductSubstatusEnum):
+            value = value.value
+        return MarketProductSubstatusEnum.get_display_name(str(value))
+
+    @property
+    def errors_summary(self) -> str:
+        """Краткий текст ошибок и замечаний карточки."""
+        messages: list[str] = []
+        for error in self.errors or []:
+            if not isinstance(error, dict):
+                continue
+            texts = error.get("texts")
+            message = ""
+            if isinstance(texts, dict):
+                message = str(
+                    texts.get("description")
+                    or texts.get("short_description")
+                    or texts.get("message")
+                    or ""
+                ).strip()
+                attribute_name = str(texts.get("attribute_name") or "").strip()
+                if (
+                    attribute_name
+                    and message
+                    and attribute_name not in message
+                ):
+                    message = f"{attribute_name}: {message}"
+            if not message:
+                message = str(error.get("message") or "").strip()
+            if message and message not in messages:
+                messages.append(message)
+        return "; ".join(messages)
+
+    @property
+    def availability_summary(self) -> str:
+        """Краткий текст причин скрытия/недоступности товара."""
+        return "; ".join(
+            str(reason).strip()
+            for reason in self.availability_reasons or []
+            if str(reason).strip()
+        )
+
+    def __repr__(self) -> str:
+        """Строковое представление карточки товара."""
+        return (
+            f"<MarketProduct(marketplace={self.marketplace}, "
+            f"offer_id={self.offer_id!r}, "
+            f"marketplace_product_id={self.marketplace_product_id!r}, "
+            f"name={self.name!r}, is_archived={self.is_archived})>"
+        )
+
+
+class MarketProductVariant(Base):
+    """Вариант/SKU карточки товара маркетплейса.
+
+    Нужен в первую очередь для Wildberries, где одна карточка ``nmID``
+    содержит несколько размеров ``chrtID`` со своими штрихкодами
+    ``skus[]``; для Ozon хранит SKU/штрихкоды товара, для Яндекс
+    Маркета — shopSku/офферы вариантов.
+    """
+
+    __tablename__ = "market_product_variants"
+    __table_args__ = (
+        Index("ix_market_product_variants_product", "product_id"),
+        Index(
+            "uq_market_product_variants_product_ext",
+            "product_id",
+            "external_variant_id",
+            unique=True,
+            postgresql_where=text("external_variant_id IS NOT NULL"),
+        ),
+    )
+    product_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("market_products.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="Карточка товара",
+    )
+    external_variant_id: Mapped[str | None] = mapped_column(
+        String(128),
+        comment=(
+            "ID варианта на площадке: WB chrtID, Ozon SKU, "
+            "Яндекс Маркет shopSku"
+        ),
+    )
+    marketplace_sku: Mapped[str | None] = mapped_column(
+        String(128), comment="SKU варианта на площадке"
+    )
+    seller_sku: Mapped[str | None] = mapped_column(
+        String(255),
+        comment="Артикул продавца для варианта, если отличается",
+    )
+    tech_size: Mapped[str | None] = mapped_column(
+        String(64), comment="Технический размер (WB techSize)"
+    )
+    size_name: Mapped[str | None] = mapped_column(
+        String(64), comment="Отображаемый размер (WB wbSize)"
+    )
+    barcodes: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        comment=(
+            "Штрихкоды/SKU варианта: WB skus[], Ozon barcodes, " "YM barcodes"
+        ),
+    )
+    sort_order: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+        comment="Порядок варианта в карточке",
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment="Исходные данные варианта от площадки",
+    )
+    product: Mapped["MarketProduct"] = relationship(
+        "MarketProduct", back_populates="variants"
+    )
+
+    def __repr__(self) -> str:
+        """Строковое представление варианта."""
+        return (
+            f"<MarketProductVariant(external_variant_id="
+            f"{self.external_variant_id!r}, "
+            f"marketplace_sku={self.marketplace_sku!r}, "
+            f"tech_size={self.tech_size!r})>"
         )
 
 

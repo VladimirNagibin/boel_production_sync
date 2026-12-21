@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head__text">
+        <p class="eyebrow">Рабочее пространство</p>
+        <h1>Обзор маркетплейсов</h1>
+        <p class="page-sub">
+            Сводка по каталогу, кабинетам и синхронизации
+            {% if primary_account %}· {{ primary_account.name }}{% endif %}
+        </p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" href="/marketplace/products">
+            {{ icon('box', 16) }}
+            Каталог
+        </a>
+        <a class="btn btn-primary" href="/admin/marketplace-products/sync" target="_blank" rel="noopener">
+            {{ icon('refresh', 16) }}
+            Синхронизировать
+        </a>
+    </div>
+</div>
+
+{% if overview %}
+<section class="kpi-grid" aria-label="Ключевые показатели">
+    {% for kpi in kpis %}
+    <a class="kpi kpi--{{ kpi.tone }}" href="{{ kpi.href }}">
+        <div class="kpi__top">
+            <span class="kpi__label">{{ kpi.label }}</span>
+            <span class="kpi__icon">{{ icon(kpi.icon, 18) }}</span>
+        </div>
+        <div class="kpi__value">{{ kpi.value }}</div>
+        <div class="kpi__sub">{{ kpi.sub }}</div>
+    </a>
+    {% endfor %}
+</section>
+
+<div class="dash-grid">
+    <section class="card card--sales">
+        <div class="card__head">
+            <div>
+                <p class="card__eyebrow">Продажи</p>
+                <h2 class="card__title">Динамика продаж</h2>
+            </div>
+            <span class="period-pill">{{ sales.period_label|default('Последние 30 дней') }}</span>
+        </div>
+        <div class="sales-empty">
+            <div class="sales-chart" aria-hidden="true">
+                <svg viewBox="0 0 640 190" preserveAspectRatio="none">
+                    <defs>
+                        <linearGradient id="salesFill" x1="0" x2="0" y1="0" y2="1">
+                            <stop offset="0%" stop-color="#2563eb" stop-opacity="0.16"/>
+                            <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+                        </linearGradient>
+                    </defs>
+                    <g stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3 5">
+                        <line x1="0" y1="38" x2="640" y2="38"/>
+                        <line x1="0" y1="86" x2="640" y2="86"/>
+                        <line x1="0" y1="134" x2="640" y2="134"/>
+                        <line x1="0" y1="182" x2="640" y2="182"/>
+                    </g>
+                    <path d="M0 154 C 62 150, 92 122, 154 132 S 244 98, 306 114 S 388 74, 450 88 S 538 48, 640 60 L 640 190 L 0 190 Z" fill="url(#salesFill)"/>
+                    <path d="M0 154 C 62 150, 92 122, 154 132 S 244 98, 306 114 S 388 74, 450 88 S 538 48, 640 60" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="5 6" opacity="0.45"/>
+                </svg>
+                <div class="sales-empty__overlay">
+                    <span class="sales-empty__icon">{{ icon('chart', 20) }}</span>
+                    <strong>Данные о продажах ещё не подключены</strong>
+                    <p>{{ sales.message }}</p>
+                    <a class="btn btn-sm btn-ghost" href="/marketplace/orders">
+                        Перейти к заказам
+                        {{ icon('arrow-right', 14) }}
+                    </a>
+                </div>
+            </div>
+            <div class="sales-metrics">
+                <div>
+                    <span>Заказы</span>
+                    <strong>—</strong>
+                </div>
+                <div>
+                    <span>Выручка</span>
+                    <strong>—</strong>
+                </div>
+                <div>
+                    <span>Средний чек</span>
+                    <strong>—</strong>
+                </div>
+                <div>
+                    <span>Период</span>
+                    <strong>30 дней</strong>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card card--status">
+        <div class="card__head">
+            <div>
+                <p class="card__eyebrow">Каталог</p>
+                <h2 class="card__title">Статусы товаров</h2>
+            </div>
+            <a class="link" href="/marketplace/products">
+                Все товары
+                {{ icon('arrow-up-right', 14) }}
+            </a>
+        </div>
+        <div class="status-chart">
+            <div class="donut-wrap">
+                <div class="donut" style="{{ donut_style }}">
+                    <div class="donut__hole">
+                        <span>Всего</span>
+                        <strong>{{ products.total|format_number }}</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="legend">
+                {% for status in status_legend %}
+                <a class="legend__item" href="/marketplace/products?status_group={{ status.value }}">
+                    <span class="legend__dot" style="background: {{ status.color }}"></span>
+                    <span class="legend__label">{{ status.label }}</span>
+                    <span class="legend__count">{{ status.count|format_number }}</span>
+                    <span class="legend__pct">{{ status.percent|format_percent }}</span>
+                </a>
+                {% else %}
+                <p class="muted">Нет данных о статусах товаров.</p>
+                {% endfor %}
+                {% if products.autoarchived %}
+                <a class="legend__item legend__item--extra" href="/marketplace/products?is_autoarchived=true">
+                    <span class="legend__dot legend__dot--extra"></span>
+                    <span class="legend__label">в т.ч. автоархив</span>
+                    <span class="legend__count">{{ products.autoarchived|format_number }}</span>
+                    <span class="legend__pct"></span>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <section class="card card--recent">
+        <div class="card__head">
+            <div>
+                <p class="card__eyebrow">Каталог</p>
+                <h2 class="card__title">Недавно обновлённые товары</h2>
+            </div>
+            <a class="link" href="/marketplace/products">
+                Открыть каталог
+                {{ icon('arrow-up-right', 14) }}
+            </a>
+        </div>
+        {% if recent_products %}
+        <div class="table-wrap recent-table">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Товар</th>
+                        <th>SKU</th>
+                        <th>Статус</th>
+                        <th>Обновлён</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in recent_products %}
+                    <tr>
+                        <td>
+                            <div class="product-cell">
+                                <div class="thumb">
+                                    {% if product.primary_image_url %}
+                                    <img src="{{ product.primary_image_url }}" alt="" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                                    <span class="thumb__fallback" style="display:none">{{ icon('image', 18) }}</span>
+                                    {% else %}
+                                    <span class="thumb__fallback">{{ icon('image', 18) }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="product-cell__text">
+                                    <strong><a class="product-name-link" href="/marketplace/products/{{ product.id }}">{{ product.name }}</a></strong>
+                                    <small>{{ product.offer_id }}{% if product.brand %} · {{ product.brand }}{% endif %}</small>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="mono">{{ product.sku_display }}</span>
+                        </td>
+                        <td>
+                            <div class="status-stack">
+                                <span class="pill pill--{{ product.status_tone }}">{{ product.status_label }}</span>
+                                {% if product.is_autoarchived %}
+                                <span class="pill pill--warning pill--xs" title="Товар архивирован автоматически">Автоархив</span>
+                                {% endif %}
+                                {% if product.substatus_label %}
+                                <span class="pill pill--{{ product.substatus_tone }} pill--xs">{{ product.substatus_label }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="muted nowrap" title="{{ product.updated_at|format_datetime }}">{{ product.updated_label }}</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="recent-list">
+            {% for product in recent_products %}
+            <a class="recent-item" href="/marketplace/products/{{ product.id }}">
+                <div class="thumb">
+                    {% if product.primary_image_url %}
+                    <img src="{{ product.primary_image_url }}" alt="" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <span class="thumb__fallback" style="display:none">{{ icon('image', 18) }}</span>
+                    {% else %}
+                    <span class="thumb__fallback">{{ icon('image', 18) }}</span>
+                    {% endif %}
+                </div>
+                <div class="recent-item__body">
+                    <strong>{{ product.name }}</strong>
+                    <small>{{ product.offer_id }} · SKU {{ product.sku_display }}</small>
+                    <div class="status-stack">
+                        <span class="pill pill--{{ product.status_tone }}">{{ product.status_label }}</span>
+                        {% if product.is_autoarchived %}
+                        <span class="pill pill--warning pill--xs" title="Товар архивирован автоматически">Автоархив</span>
+                        {% endif %}
+                        {% if product.substatus_label %}
+                        <span class="pill pill--{{ product.substatus_tone }} pill--xs">{{ product.substatus_label }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <span class="recent-item__time">{{ product.updated_label }}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state empty-state--compact">
+            <span class="empty-state__icon">{{ icon('box', 22) }}</span>
+            <strong>Товары ещё не загружены</strong>
+            <p>Запустите синхронизацию, чтобы увидеть каталог в интерфейсе.</p>
+            <a class="btn btn-sm btn-primary" href="/admin/marketplace-products/sync" target="_blank" rel="noopener">Загрузить товары</a>
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="card card--sync">
+        <div class="card__head">
+            <div>
+                <p class="card__eyebrow">Синхронизация</p>
+                <h2 class="card__title">Кабинеты и обновление</h2>
+            </div>
+            <span class="sync-status">
+                <span class="sync-status__dot"></span>
+                {{ accounts_summary.total }} каб. · {{ accounts_summary.active }} актив.
+            </span>
+        </div>
+        <div class="sync-list">
+            {% for account in accounts %}
+            <div class="sync-row">
+                <div class="sync-row__main">
+                    <span class="avatar avatar--sm avatar--{{ account.marketplace }}">{{ account.name[:1]|upper }}</span>
+                    <div>
+                        <strong>{{ account.name }}</strong>
+                        <small>{{ account.marketplace_label }} · {{ account.purpose_label }}</small>
+                    </div>
+                </div>
+                <div class="sync-row__meta">
+                    <span>{{ account.products_count|format_number }} тов.</span>
+                    <small>{{ account.last_sync_at|timeago if account.last_sync_at else 'нет данных' }}</small>
+                </div>
+            </div>
+            {% else %}
+            <p class="muted">Кабинеты маркетплейсов не настроены.</p>
+            {% endfor %}
+        </div>
+        <div class="sync-summary">
+            <div>
+                <span>Категории</span>
+                <strong>{{ categories.total|format_number }}</strong>
+                <small>{{ categories.languages|join(', ') or '—' }}</small>
+            </div>
+            <div>
+                <span>Склады</span>
+                <strong>{{ warehouses_count }}</strong>
+                <small>точек отгрузки</small>
+            </div>
+            <div>
+                <span>С брендом</span>
+                <strong>{{ products.with_brand|format_number }}</strong>
+                <small>из {{ products.total|format_number }}</small>
+            </div>
+        </div>
+        <div class="sync-timeline">
+            <div class="sync-timeline__row">
+                <span class="sync-timeline__label">Последнее обновление</span>
+                <span>{{ (overview.accounts.last_synced_at or overview.products.last_synced_at)|format_datetime }}</span>
+            </div>
+            <div class="sync-timeline__row">
+                <span class="sync-timeline__label">Языки категорий</span>
+                <span>{{ categories.languages|join(', ') or '—' }}</span>
+            </div>
+            <a class="btn btn-ghost btn-sm btn-block" href="/admin/marketplace-products/sync" target="_blank" rel="noopener">
+                {{ icon('refresh', 15) }}
+                Запустить синхронизацию
+            </a>
+        </div>
+    </section>
+</div>
+
+{% if substatuses %}
+<section class="attention-row">
+    {% for item in substatuses if item.count > 0 %}
+    <a class="attention-chip" href="/marketplace/products?status_substatus={{ item.value }}">
+        <span class="pill pill--{{ 'danger' if item.value == 'errors' else 'warning' }}">{{ item.label }}</span>
+        <span>{{ item.count|format_number }} поз.</span>
+        {{ icon('arrow-right', 14) }}
+    </a>
+    {% endfor %}
+    {% if products.autoarchived %}
+    <a class="attention-chip" href="/marketplace/products?is_autoarchived=true">
+        <span class="pill pill--warning">Автоархив</span>
+        <span>{{ products.autoarchived|format_number }} поз.</span>
+        {{ icon('arrow-right', 14) }}
+    </a>
+    {% endif %}
+</section>
+{% endif %}
+
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <span class="empty-state__icon">{{ icon('alert', 24) }}</span>
+        <strong>Не удалось загрузить обзор</strong>
+        <p>Проверьте доступность API и обновите страницу.</p>
+        <a class="btn btn-primary" href="/marketplace/">Обновить</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
