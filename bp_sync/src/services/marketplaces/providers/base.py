@@ -33,6 +33,20 @@ class AbstractMarketplaceProvider(ABC):
         """Возвращает дерево категорий маркетплейса."""
         raise NotImplementedError
 
+    @abstractmethod
+    async def fetch_products(
+        self,
+        account: MarketplaceAccount,
+        *,
+        max_items: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Возвращает нормализованные карточки товаров кабинета.
+
+        Каждый элемент должен соответствовать схеме
+        ``MarketplaceProductIn`` (общие поля + ``variants``).
+        """
+        raise NotImplementedError
+
     # @abstractmethod
     # async def list_orders(
     #     self,

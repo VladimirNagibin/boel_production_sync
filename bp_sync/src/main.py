@@ -1,12 +1,15 @@
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from pathlib import Path
+from typing import Any, AsyncIterator
 
 import redis.asyncio as aredis
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import ORJSONResponse
+from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 from sqladmin import Admin
+from starlette.types import Scope
 
 from admin.admin_models import register_models
 from admin.authenticate import BasicAuthBackend
@@ -16,6 +19,7 @@ from api.v1.invoice_tasks import invoice_tasks_router
 from api.v1.marketplaces import marketplaces_router
 from api.v1.messages import messages_router
 from api.v1.numbering import numbering_router
+from api.v1.onec import onec_router
 from api.v1.reports import reports_router
 from api.v1.test import test_router
 from api.v1.upload_product_codes import upload_codes_router
@@ -25,6 +29,8 @@ from db import redis
 from db.postgres import engine
 from services.marketplaces.transport import close_shared_http_client
 from services.rabbitmq_client import get_rabbitmq
+from web.marketplace_auth import marketplace_auth_router
+from web.marketplace_ui import marketplace_ui_router
 
 # from cryptography.fernet import Fernet
 # new_key = Fernet.generate_key()
@@ -134,7 +140,34 @@ app.include_router(
     prefix="/api/v1/marketplaces",
     tags=["marketplaces"],
 )
+app.include_router(
+    onec_router,
+    prefix="/api/v1/onec",
+    tags=["onec"],
+)
 app.include_router(test_router, prefix="/api/v1/test", tags=["test"])
+app.include_router(marketplace_auth_router)
+app.include_router(marketplace_ui_router, tags=["marketplace_ui"])
+
+
+class CachedStaticFiles(StaticFiles):
+    """Отдаёт статику с контролируемым HTTP-кэшированием."""
+
+    async def get_response(self, path: str, scope: Scope) -> Any:
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers.setdefault(
+                "Cache-Control", "public, max-age=86400"
+            )
+        return response
+
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount(
+    "/static",
+    CachedStaticFiles(directory=str(STATIC_DIR)),
+    name="static",
+)
 
 auth_backend = BasicAuthBackend()
 admin = Admin(

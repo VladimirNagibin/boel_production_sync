@@ -6,20 +6,34 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 
 from core.logger import logger
-from models.enums import MarketplaceCategoryNodeTypeEnum, MarketplaceEnum
+from models.enums import (
+    MarketplaceCategoryNodeTypeEnum,
+    MarketplaceEnum,
+    MarketProductStatusEnum,
+    MarketProductSubstatusEnum,
+)
 from schemas.marketplace_schemas import (
     MarketplaceCategoryTreeImportRequest,
     MarketplaceCategoryTreeSyncRequest,
     MarketplaceCategoryUpsert,
+    MarketplaceProductSyncRequest,
 )
 from services.dependencies import (
     get_marketplace_category_service_dep,
+    get_marketplace_overview_service_dep,
+    get_marketplace_product_service_dep,
     get_marketplace_tree_service_dep,
     request_context,
 )
 from services.exceptions import MarketplaceApiError
 from services.marketplaces.marketplace_category_services import (
     MarketplaceCategoryService,
+)
+from services.marketplaces.marketplace_overview_services import (
+    MarketplaceOverviewService,
+)
+from services.marketplaces.marketplace_product_services import (
+    MarketplaceProductService,
 )
 from services.marketplaces.marketplace_services import MarketplaceService
 
@@ -296,6 +310,195 @@ async def list_categories(
         limit=limit,
         offset=offset,
     )
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content=result,
+    )
+
+
+@marketplaces_router.get(
+    "/overview",
+    summary="Сводка по маркетплейсам",
+    description=(
+        "Статистика по товарам, статусам, кабинетам, категориям и "
+        "синхронизации для главной страницы."
+    ),
+)
+async def get_marketplace_overview(
+    overview_service: MarketplaceOverviewService = Depends(
+        get_marketplace_overview_service_dep
+    ),
+) -> JSONResponse:
+    """Возвращает агрегированную сводку по маркетплейсам."""
+    result = await overview_service.get_overview()
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content=result,
+    )
+
+
+@marketplaces_router.get(
+    "/accounts",
+    summary="Кабинеты маркетплейсов",
+    description="Возвращает список кабинетов с показателями товаров.",
+)
+async def list_marketplace_accounts(
+    marketplace: MarketplaceEnum | None = Query(
+        default=None,
+        description="Фильтр по маркетплейсу",
+    ),
+    overview_service: MarketplaceOverviewService = Depends(
+        get_marketplace_overview_service_dep
+    ),
+) -> JSONResponse:
+    """Возвращает кабинеты маркетплейсов."""
+    accounts = await overview_service.list_accounts(marketplace=marketplace)
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={"count": len(accounts), "accounts": accounts},
+    )
+
+
+@marketplaces_router.post(
+    "/products/sync",
+    summary="Загрузить товары из API в БД",
+    description=(
+        "Загружает карточки товаров через API маркетплейса и "
+        "создаёт/обновляет их в market_products вместе с вариантами."
+    ),
+)
+async def sync_products(
+    payload: MarketplaceProductSyncRequest | None = None,
+    product_service: MarketplaceProductService = Depends(
+        get_marketplace_product_service_dep
+    ),
+) -> JSONResponse:
+    """Загружает товары маркетплейса и сохраняет их в БД."""
+    request_data = payload or MarketplaceProductSyncRequest()
+    try:
+        result = await product_service.sync_products(
+            marketplace=request_data.marketplace,
+            account_id=request_data.account_id,
+            language=request_data.language,
+            max_items=request_data.max_items,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except MarketplaceApiError as exc:
+        raise _upstream_error_response(request_data.marketplace, exc) from exc
+
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content=result,
+    )
+
+
+@marketplaces_router.get(
+    "/products",
+    summary="Список сохранённых товаров",
+    description="Возвращает карточки товаров маркетплейсов из БД.",
+)
+async def list_products(
+    marketplace: MarketplaceEnum | None = Query(
+        default=None,
+        description="Маркетплейс",
+    ),
+    account_id: uuid.UUID | None = Query(
+        default=None,
+        description="ID кабинета MarketplaceAccount",
+    ),
+    offer_id: str | None = Query(
+        default=None,
+        description="Артикул продавца",
+    ),
+    market_category_id: uuid.UUID | None = Query(
+        default=None,
+        description="ID категории из marketplace_categories",
+    ),
+    market_type_id: uuid.UUID | None = Query(
+        default=None,
+        description="ID типа товара из marketplace_categories",
+    ),
+    is_archived: bool | None = Query(
+        default=None,
+        description="Фильтр по архиву",
+    ),
+    is_autoarchived: bool | None = Query(
+        default=None,
+        description="Фильтр по автоархиву",
+    ),
+    is_active: bool | None = Query(
+        default=None,
+        description="Фильтр по присутствию в последней синхронизации",
+    ),
+    status_group: MarketProductStatusEnum | None = Query(
+        default=None,
+        description="Основной статус товара в кабинете",
+    ),
+    status_substatus: MarketProductSubstatusEnum | None = Query(
+        default=None,
+        description="Подстатус товара: ошибки или на доработку",
+    ),
+    search: str | None = Query(
+        default=None,
+        max_length=255,
+        description="Поиск по названию, артикулу, ID площадки или бренду",
+    ),
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    product_service: MarketplaceProductService = Depends(
+        get_marketplace_product_service_dep
+    ),
+) -> JSONResponse:
+    """Возвращает сохранённые товары с фильтрами."""
+    result = await product_service.list_products(
+        marketplace=marketplace,
+        account_id=account_id,
+        offer_id=offer_id,
+        market_category_id=market_category_id,
+        market_type_id=market_type_id,
+        is_archived=is_archived,
+        is_autoarchived=is_autoarchived,
+        is_active=is_active,
+        status_group=status_group,
+        status_substatus=status_substatus,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content=result,
+    )
+
+
+@marketplaces_router.get(
+    "/products/{product_id}",
+    summary="Карточка товара",
+    description="Возвращает сохранённый товар с вариантами.",
+)
+async def get_product(
+    product_id: uuid.UUID,
+    product_service: MarketplaceProductService = Depends(
+        get_marketplace_product_service_dep
+    ),
+) -> JSONResponse:
+    """Возвращает товар по внутреннему ID."""
+    try:
+        result = await product_service.get_product(product_id)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content=result,

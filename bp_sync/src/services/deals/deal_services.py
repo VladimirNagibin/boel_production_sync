@@ -81,7 +81,29 @@ CONDITION_MOVING_STAGE = {
         "договора."
     ),
 }
+CONDITION_MOVING_STAGE_ALT = {
+    1: (
+        "Для перехода на стадию ВЫЯВЛЕНИЕ ПОТРЕБНОСТИ должны быть заполнены "
+        "контактные данные (компания или контакт)"
+    ),
+    2: (
+        "Для перехода на стадию для выставления счёта должны быть заполнены корректные товары"
+    ),
+    3: (
+        "Для перехода на стадию СОГЛАСОВАНИЕ УСЛОВИЙ должны быть заполнены "
+        "компания покупателя и фирма отгрузки"
+    ),
+    4: (
+        "Для перехода на стадию  для выставления счёта должно быть наличие "
+        "договора с компанией по фирме отгрузки. "
+        "Исключения: Отгрузка по Системам - договор не требуется. "
+        "Предоплата по ИП Гузикову - используется счет-оферта без заключения "
+        "договора."
+    ),
+}
 MAX_AGE = 300
+INVOICE_STAGES = ("C1:FINAL_INVOICE", "C1:UC_3MNSSD")
+PREVIOUS_STAGE = {"C1:FINAL_INVOICE": "C1:PREPARATION", "C1:UC_3MNSSD": "C1:UC_NJTC98"}
 
 
 class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
@@ -264,19 +286,19 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
             if invoice is None:
                 logger.info(f"Deal {deal_b24.external_id} has no invoice")
                 await self._check_update_products(deal_b24, deal_b24.external_id)
-                if deal_b24.stage_id != "C1:FINAL_INVOICE":
+                if deal_b24.stage_id not in INVOICE_STAGES:
                     return True
                 contract_handler = self.stage_handler.contract_handler
                 contract_success = await contract_handler.process_contracts(deal_b24)
                 products = await self.data_provider.get_products_data()
                 if not contract_success:
-                    await self._send_message_unavailable_stage(5, 4, deal_b24) 
+                    await self._send_message_unavailable_stage(5, 4, deal_b24, True) 
                 if not (products and products.count_products > 0):
-                    await self._send_message_unavailable_stage(3, 2, deal_b24) 
+                    await self._send_message_unavailable_stage(3, 2, deal_b24, True) 
                 if (not (products and products.count_products > 0)) or (not contract_success):
                     deal_update = DealUpdate()
                     deal_update.external_id = deal_b24.external_id
-                    deal_update.stage_id = "C1:EXECUTING"
+                    deal_update.stage_id = PREVIOUS_STAGE.get(deal_b24.stage_id, "C1:NEW")
                     await self._bitrix_client.update(deal_update)
                 return (contract_success and products and products.count_products > 0)   
             else:
@@ -547,11 +569,14 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
         return current_stage
 
     async def _send_message_unavailable_stage(
-        self, current_stage: int, available_stage: int, deal_b24: DealCreate
+        self, current_stage: int, available_stage: int, deal_b24: DealCreate, alt: bool = False
     ) -> None:
         messages: list[str] = []
         for i in range(available_stage, current_stage):
-            messages.append(CONDITION_MOVING_STAGE[i])
+            if alt:
+                messages.append(CONDITION_MOVING_STAGE_ALT[i])
+            else:
+                messages.append(CONDITION_MOVING_STAGE[i])    
         link = (
             f"[url={self.bitrix_client.get_link(deal_b24.external_id)}]"
             f"{deal_b24.title}[/url]"

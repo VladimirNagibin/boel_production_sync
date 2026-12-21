@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head__text">
+        <p class="eyebrow">{{ placeholder.kicker }}</p>
+        <h1>{{ placeholder.title }}</h1>
+        <p class="page-sub">{{ placeholder.description }}</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" href="/marketplace/">
+            {{ icon('grid', 16) }}
+            На главную
+        </a>
+    </div>
+</div>
+
+<section class="card placeholder-card">
+    <div class="placeholder-card__main">
+        <span class="pill pill--info">Раздел в разработке</span>
+        <h2>Скоро здесь появится рабочий раздел «{{ placeholder.title }}»</h2>
+        <p>{{ placeholder.description }}</p>
+        <div class="placeholder-features">
+            {% for feature in placeholder.features %}
+            <div class="placeholder-feature">
+                <span class="placeholder-feature__icon">{{ icon('check', 15) }}</span>
+                <span>{{ feature }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="placeholder-card__actions">
+            <a class="btn btn-primary" href="/marketplace/">Вернуться на главную</a>
+            <a class="btn btn-ghost" href="/admin/" target="_blank" rel="noopener">
+                Открыть админку
+                {{ icon('external', 14) }}
+            </a>
+        </div>
+    </div>
+    <div class="placeholder-card__aside" aria-hidden="true">
+        <div class="placeholder-art">
+            <span class="placeholder-art__icon">{{ icon(placeholder.icon, 34) }}</span>
+            <span class="placeholder-art__line placeholder-art__line--lg"></span>
+            <span class="placeholder-art__line"></span>
+            <span class="placeholder-art__line placeholder-art__line--sm"></span>
+            <div class="placeholder-art__tiles">
+                <span></span><span></span><span></span>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
