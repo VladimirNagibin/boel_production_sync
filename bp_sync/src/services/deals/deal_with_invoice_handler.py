@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from .deal_services import DealClient
 
 DEAL_STAGE_INVOICE = "FINAL_INVOICE"
-DEAL_STAGE_INVOICE_ALT = "C1:FINAL_INVOICE"
+DEAL_STAGE_INVOICE_ALT = ("C1:FINAL_INVOICE", "C1:UC_3MNSSD")
 DEAL_STAGE_LOSE = "LOSE"
 DEAL_STAGE_LOSE_ALT = "C1:LOSE"
 DEAL_STAGE_APOLOGY = "APOLOGY"
@@ -263,18 +263,20 @@ class DealWithInvioceHandler:
             )
 
         if invoice.invoice_stage_id in (InvoiceStage.NEW, InvoiceStage.SEND):
-            if deal_b24.stage_id and deal_b24.stage_id != DEAL_STAGE_INVOICE_ALT:
-                self.deal_client.update_tracker.update_field(
-                    "stage_id", DEAL_STAGE_INVOICE_ALT, deal_b24
-                )
+            if deal_b24.stage_id and deal_b24.stage_id not in DEAL_STAGE_INVOICE_ALT:
+                ...
+                # self.deal_client.update_tracker.update_field(
+                #     "stage_id", DEAL_STAGE_INVOICE_ALT, deal_b24
+                # )
 
             if (
                 deal_b24.current_stage_id
-                and deal_b24.current_stage_id != DEAL_STAGE_INVOICE_ALT
+                and deal_b24.current_stage_id not in DEAL_STAGE_INVOICE_ALT
             ):
-                self.deal_client.update_tracker.update_field(
-                    "current_stage_id", DEAL_STAGE_INVOICE_ALT, deal_b24
-                )
+                ...
+                # self.deal_client.update_tracker.update_field(
+                #     "current_stage_id", DEAL_STAGE_INVOICE_ALT, deal_b24
+                # )
 
         if invoice.invoice_stage_id == InvoiceStage.FAIL:
             if deal_b24.stage_semantic_id and (
