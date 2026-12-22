@@ -292,9 +292,11 @@ class DealClient(BaseEntityClient[DealDB, DealRepository, DealBitrixClient]):
                 contract_success = await contract_handler.process_contracts(deal_b24)
                 products = await self.data_provider.get_products_data()
                 if not contract_success:
-                    await self._send_message_unavailable_stage(5, 4, deal_b24, True) 
+                    ...
+                    # await self._send_message_unavailable_stage(5, 4, deal_b24, True) 
                 if not (products and products.count_products > 0):
-                    await self._send_message_unavailable_stage(3, 2, deal_b24, True) 
+                    ...
+                    # await self._send_message_unavailable_stage(3, 2, deal_b24, True) 
                 if (not (products and products.count_products > 0)) or (not contract_success):
                     deal_update = DealUpdate()
                     deal_update.external_id = deal_b24.external_id
