@@ -1,0 +1,67 @@
+{% from "_icons.html" import icon %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1220">
+    <title>Вход — Маркетплейсы BOEL</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/marketplace/app.css?v={{ asset_version }}">
+</head>
+<body class="login">
+    <main class="login-card">
+        <div class="login-brand">
+            <span class="login-brand__mark">{{ icon('box', 21) }}</span>
+            <span class="login-brand__text">
+                <strong>Marketplace</strong>
+                <small>BOEL Sync</small>
+            </span>
+        </div>
+        <p class="eyebrow">Защищённый раздел</p>
+        <h1>Вход в маркетплейсы</h1>
+        <p class="login-sub">
+            Введите логин и пароль администратора, чтобы открыть раздел
+            маркетплейсов и справочники 1С.
+        </p>
+        {% if error %}
+        <div class="login-error" role="alert">
+            {{ icon('alert', 16) }}
+            <span>{{ error }}</span>
+        </div>
+        {% endif %}
+        <form class="login-form" method="post" action="/marketplace/login">
+            <input type="hidden" name="next" value="{{ next_path }}">
+            <label class="login-field">
+                <span>Логин</span>
+                <input type="text"
+                       name="username"
+                       value="{{ username }}"
+                       required
+                       autofocus
+                       autocomplete="username"
+                       autocapitalize="none"
+                       spellcheck="false"
+                       placeholder="Логин администратора">
+            </label>
+            <label class="login-field">
+                <span>Пароль</span>
+                <input type="password"
+                       name="password"
+                       required
+                       autocomplete="current-password"
+                       placeholder="Пароль">
+            </label>
+            <button class="btn btn-primary login-submit" type="submit">
+                Войти
+                {{ icon('arrow-right', 16) }}
+            </button>
+        </form>
+        <p class="login-note">
+            Используется учётная запись администратора приложения.
+        </p>
+    </main>
+</body>
+</html>

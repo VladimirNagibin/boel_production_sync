@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head__text">
+        <p class="eyebrow">Управление</p>
+        <h1>Кабинеты</h1>
+        <p class="page-sub">
+            Подключённые доступы к маркетплейсам
+            {% if accounts %}· {{ accounts|length }} всего, {{ active_count }} активных{% endif %}
+        </p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-primary" href="/admin/marketplace-account/create" target="_blank" rel="noopener">
+            {{ icon('store', 16) }}
+            Добавить кабинет
+        </a>
+    </div>
+</div>
+
+{% if accounts %}
+<section class="accounts-grid">
+    {% for account in accounts %}
+    <article class="account-card">
+        <div class="account-card__head">
+            <span class="avatar avatar--lg avatar--{{ account.marketplace }}">{{ account.name[:1]|upper }}</span>
+            <div class="account-card__title">
+                <strong>{{ account.name }}</strong>
+                <small>{{ account.purpose_label }} · {{ account.environment|upper }}</small>
+            </div>
+            <span class="pill pill--{{ 'success' if account.is_active else 'neutral' }}">
+                {{ 'Активен' if account.is_active else 'Выключен' }}
+            </span>
+        </div>
+        <div class="account-card__market">
+            <span class="pill pill--info">{{ account.marketplace_label }}</span>
+            <span class="mono muted">{{ account.id }}</span>
+        </div>
+        <div class="account-card__stats">
+            <div>
+                <span>Товаров</span>
+                <strong>{{ account.products_count|format_number }}</strong>
+            </div>
+            <div>
+                <span>В синхронизации</span>
+                <strong>{{ account.active_products_count|format_number }}</strong>
+            </div>
+        </div>
+        <div class="account-card__sync">
+            <span class="muted">Последняя синхронизация</span>
+            <strong>
+                {% if account.last_sync_at %}
+                {{ account.last_sync_at|format_datetime }} · {{ account.last_sync_at|timeago }}
+                {% else %}
+                нет данных
+                {% endif %}
+            </strong>
+        </div>
+        {% if account.last_error %}
+        <div class="alert alert--danger alert--sm">
+            <span class="alert__icon">{{ icon('alert', 16) }}</span>
+            <span>{{ account.last_error }}</span>
+        </div>
+        {% endif %}
+        <div class="account-card__actions">
+            <a class="btn btn-ghost btn-sm" href="/admin/marketplace-account/details/{{ account.id }}" target="_blank" rel="noopener">
+                Открыть в админке
+                {{ icon('external', 14) }}
+            </a>
+            <a class="btn btn-ghost btn-sm" href="/marketplace/products?account_id={{ account.id }}">
+                Товары
+                {{ icon('arrow-right', 14) }}
+            </a>
+        </div>
+    </article>
+    {% endfor %}
+</section>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <span class="empty-state__icon">{{ icon('store', 24) }}</span>
+        <strong>Кабинеты не настроены</strong>
+        <p>Добавьте доступ к маркетплейсу в админке, чтобы начать синхронизацию.</p>
+        <a class="btn btn-primary" href="/admin/marketplace-account/create" target="_blank" rel="noopener">Добавить кабинет</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

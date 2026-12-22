@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head__text">
+        <p class="eyebrow">Каталог</p>
+        <h1>Товары 1С</h1>
+        <p class="page-sub">
+            Номенклатура из учётной системы 1С и её связи с товарами
+            маркетплейсов
+            {% if total %}· найдено {{ total|format_number }}{% endif %}
+        </p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" href="/api/openapi" target="_blank" rel="noopener">
+            {{ icon('external', 16) }}
+            API загрузки 1С
+        </a>
+    </div>
+</div>
+
+<form class="filters" method="get" action="/marketplace/onec-products" role="search">
+    <div class="filters__grid">
+        <label class="field field--search">
+            <span class="field__label">Поиск</span>
+            <span class="field__control">
+                {{ icon('search', 17) }}
+                <input type="search"
+                       name="search"
+                       value="{{ filter_values.search }}"
+                       placeholder="Наименование или код 1С"
+                       autocomplete="off">
+            </span>
+        </label>
+        <label class="field">
+            <span class="field__label">Группа 1С</span>
+            <select name="group_code">
+                <option value="">Все группы</option>
+                {% for group in groups %}
+                <option value="{{ group.code }}" {% if filter_values.group_code == group.code %}selected{% endif %}>
+                    {{ group.name }} · {{ group.code }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <div class="filters__actions">
+            <button class="btn btn-primary" type="submit">
+                {{ icon('search', 16) }}
+                Найти
+            </button>
+            <a class="btn btn-ghost" href="/marketplace/onec-products">Сбросить</a>
+        </div>
+    </div>
+</form>
+
+{% if products %}
+<section class="card table-card">
+    <div class="table-wrap">
+        <table class="data-table products-table">
+            <thead>
+                <tr>
+                    <th>Товар 1С</th>
+                    <th>Группа 1С</th>
+                    <th>Связи с маркетплейсами</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product in products %}
+                <tr>
+                    <td>
+                        <div class="product-cell">
+                            <div class="thumb">
+                                <span class="thumb__fallback">{{ icon('database', 18) }}</span>
+                            </div>
+                            <div class="product-cell__text">
+                                <strong>{{ product.name }}</strong>
+                                <small>
+                                    Код в 1С:
+                                    <span class="mono">{{ product.code }}</span>
+                                </small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="product-cell__text">
+                            <strong>{{ product.group_display }}</strong>
+                            {% if product.group_code_display != '—' %}
+                            <small>
+                                Код группы:
+                                <span class="mono">{{ product.group_code_display }}</span>
+                            </small>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        {% if product.links_view %}
+                        <div class="status-stack">
+                            {% for link in product.links_view %}
+                            <span class="pill pill--info pill--xs">
+                                {{ link.marketplace_label }} ·
+                                <span class="mono">{{ link.offer_id }}</span>
+                            </span>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="muted">Не привязан</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="products-mobile">
+    {% for product in products %}
+    <article class="product-card">
+        <div class="product-card__top">
+            <div class="thumb thumb--lg">
+                <span class="thumb__fallback">{{ icon('database', 20) }}</span>
+            </div>
+            <div class="product-card__title">
+                <strong>{{ product.name }}</strong>
+                <small>
+                    Код в 1С:
+                    <span class="mono">{{ product.code }}</span>
+                </small>
+            </div>
+        </div>
+        <dl class="product-card__meta">
+            <div>
+                <dt>Группа 1С</dt>
+                <dd>{{ product.group_display }}</dd>
+            </div>
+            <div>
+                <dt>Код группы</dt>
+                <dd class="mono">{{ product.group_code_display }}</dd>
+            </div>
+        </dl>
+        {% if product.links_view %}
+        <div class="status-stack">
+            {% for link in product.links_view %}
+            <span class="pill pill--info pill--xs">
+                {{ link.marketplace_label }} ·
+                <span class="mono">{{ link.offer_id }}</span>
+            </span>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="product-card__note">Не привязан к маркетплейсам</p>
+        {% endif %}
+    </article>
+    {% endfor %}
+</section>
+
+{% if total_pages > 1 %}
+<nav class="pagination" aria-label="Пагинация товаров 1С">
+    <span class="pagination__info">Страница {{ current_page }} из {{ total_pages }} · всего {{ total|format_number }}</span>
+    <div class="pagination__controls">
+        {% if prev_url %}
+        <a class="page-btn" href="{{ prev_url }}" aria-label="Предыдущая страница">{{ icon('chevron-left', 16) }}</a>
+        {% else %}
+        <span class="page-btn is-disabled">{{ icon('chevron-left', 16) }}</span>
+        {% endif %}
+        {% for number in page_numbers %}
+        <a class="page-btn{% if number == current_page %} is-active{% endif %}" href="{{ page_url(number) }}">{{ number }}</a>
+        {% endfor %}
+        {% if next_url %}
+        <a class="page-btn" href="{{ next_url }}" aria-label="Следующая страница">{{ icon('chevron-right', 16) }}</a>
+        {% else %}
+        <span class="page-btn is-disabled">{{ icon('chevron-right', 16) }}</span>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <span class="empty-state__icon">{{ icon('database', 24) }}</span>
+        <strong>Товары 1С не найдены</strong>
+        <p>
+            {% if filter_values.search or filter_values.group_code %}
+            Попробуйте изменить условия поиска или сбросить фильтры.
+            {% else %}
+            Загрузите группы и товары 1С через API
+            <span class="mono">/api/v1/onec/groups/upload</span> и
+            <span class="mono">/api/v1/onec/products/upload</span>.
+            {% endif %}
+        </p>
+        {% if filter_values.search or filter_values.group_code %}
+        <a class="btn btn-ghost" href="/marketplace/onec-products">Сбросить фильтры</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

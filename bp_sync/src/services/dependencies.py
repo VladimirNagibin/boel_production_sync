@@ -49,9 +49,23 @@ from .marketplaces.marketplace_category_repository import (
 from .marketplaces.marketplace_category_services import (
     MarketplaceCategoryService,
 )
+from .marketplaces.marketplace_overview_repository import (
+    MarketplaceOverviewRepository,
+)
+from .marketplaces.marketplace_overview_services import (
+    MarketplaceOverviewService,
+)
+from .marketplaces.marketplace_product_repository import (
+    MarketplaceProductRepository,
+)
+from .marketplaces.marketplace_product_services import (
+    MarketplaceProductService,
+)
 from .marketplaces.marketplace_repository import MarketplaceRepository
 from .marketplaces.marketplace_services import MarketplaceService
 from .numbering.numbering_service import NumberingService
+from .onec.onec_repository import OneCRepository
+from .onec.onec_services import OneCService
 from .products.code_services import CodeService
 from .products.product_bitrix_services import ProductBitrixClient
 from .timeline_comments.timeline_comment_bitrix_services import (
@@ -361,6 +375,48 @@ async def create_marketplace_category_service() -> MarketplaceCategoryService:
     )
 
 
+async def create_marketplace_product_repository() -> (
+    MarketplaceProductRepository
+):
+    return MarketplaceProductRepository(get_session_context())
+
+
+async def create_marketplace_product_service() -> MarketplaceProductService:
+    return MarketplaceProductService(
+        repository=await create_marketplace_product_repository(),
+        category_repository=await create_marketplace_category_repository(),
+        marketplace_repository=await create_marketplace_repository(),
+    )
+
+
+async def create_marketplace_overview_repository() -> (
+    MarketplaceOverviewRepository
+):
+    return MarketplaceOverviewRepository(get_session_context())
+
+
+async def create_marketplace_overview_service() -> MarketplaceOverviewService:
+    return MarketplaceOverviewService(
+        repository=await create_marketplace_overview_repository(),
+    )
+
+
+async def create_onec_repository() -> OneCRepository:
+    """Репозиторий справочников 1С."""
+    return OneCRepository(get_session_context())
+
+
+async def create_onec_service() -> OneCService:
+    """Сервис загрузки справочников 1С."""
+    return OneCService(repository=await create_onec_repository())
+
+
+async def get_onec_service_dep() -> OneCService:
+    """FastAPI-зависимость сервиса 1С."""
+    service = await get_service("onec_service")
+    return cast(OneCService, service)
+
+
 async def get_service(service_name: str) -> Any:
     """Получает сервис из реестра или создает новый"""
     cache = _services_cache_ctx.get()
@@ -537,6 +593,16 @@ async def get_marketplace_tree_service_dep() -> MarketplaceService:
 async def get_marketplace_category_service_dep() -> MarketplaceCategoryService:
     client = await get_service("marketplace_category_service")
     return cast(MarketplaceCategoryService, client)
+
+
+async def get_marketplace_product_service_dep() -> MarketplaceProductService:
+    client = await get_service("marketplace_product_service")
+    return cast(MarketplaceProductService, client)
+
+
+async def get_marketplace_overview_service_dep() -> MarketplaceOverviewService:
+    client = await get_service("marketplace_overview_service")
+    return cast(MarketplaceOverviewService, client)
 
 
 async def get_deal_repository_dep() -> DealRepository:

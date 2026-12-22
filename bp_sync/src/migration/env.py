@@ -23,8 +23,15 @@ from models.marketplace_models import (  # noqa: F401
     MarketplaceAccount,
     MarketplaceCategory,
     MarketplaceWarehouse,
+    MarketProduct,
+    MarketProductVariant,
 )
 from models.numbering import NumberingRule  # noqa: F401
+from models.onec_models import (  # noqa: F401
+    OneCGroup,
+    OneCProduct,
+    OneCProductMarketplaceLink,
+)
 from models.price_permission_models import (  # noqa: F401
     InvoiceBusy,
     PricePermission,

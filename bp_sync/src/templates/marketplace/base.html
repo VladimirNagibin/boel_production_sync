@@ -1,0 +1,134 @@
+{% from "_icons.html" import icon %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1220">
+    <title>{{ page_title }} — Маркетплейсы BOEL</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/marketplace/app.css?v={{ asset_version }}">
+</head>
+<body class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Навигация по маркетплейсам">
+        <div class="sidebar__head">
+            <a class="brand" href="/marketplace/">
+                <span class="brand__mark">{{ icon('box', 20) }}</span>
+                <span class="brand__text">
+                    <strong>Marketplace</strong>
+                    <small>BOEL Sync</small>
+                </span>
+            </a>
+            <button class="icon-btn sidebar__close" type="button" id="sidebarClose" aria-label="Закрыть меню">
+                {{ icon('close', 18) }}
+            </button>
+        </div>
+
+        <div class="workspace">
+            {% if primary_account %}
+            <span class="avatar avatar--sm avatar--{{ primary_account.marketplace }}">{{ primary_account.name[:1]|upper }}</span>
+            <div class="workspace__text">
+                <strong>{{ primary_account.name }}</strong>
+                <small>{{ primary_account.marketplace_label }} · {{ primary_account.purpose_label }}</small>
+            </div>
+            <span class="workspace__dot" title="Активный кабинет"></span>
+            {% else %}
+            <span class="brand__mark brand__mark--sm">{{ icon('store', 16) }}</span>
+            <div class="workspace__text">
+                <strong>BOEL</strong>
+                <small>Маркетплейсы</small>
+            </div>
+            {% endif %}
+        </div>
+
+        <nav class="nav">
+            {% for section in nav_sections %}
+            <div class="nav__section">
+                <p class="nav__label">{{ section.label }}</p>
+                {% for item in section['items'] %}
+                <a class="nav__item{% if page == item.key %} is-active{% endif %}"
+                   href="{{ item.href }}"
+                   {% if page == item.key %}aria-current="page"{% endif %}>
+                    <span class="nav__icon">{{ icon(item.icon, 18) }}</span>
+                    <span class="nav__text">{{ item.label }}</span>
+                    {% if item.soon %}<span class="nav__badge">скоро</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </nav>
+
+        <div class="sidebar__footer">
+            <div class="sync-widget">
+                <div class="sync-widget__top">
+                    <span class="sync-widget__dot"></span>
+                    <span>Синхронизация</span>
+                </div>
+                {% if last_sync %}
+                <strong>{{ last_sync|timeago }}</strong>
+                <small>{{ last_sync|format_datetime }}</small>
+                {% else %}
+                <strong>Ozon Seller API</strong>
+                <small>Обмен настроен</small>
+                {% endif %}
+            </div>
+            <a class="sidebar__admin-link" href="/admin/" target="_blank" rel="noopener">
+                <span>{{ icon('settings', 17) }}</span>
+                <span>Администрирование</span>
+                {{ icon('external', 14) }}
+            </a>
+            <a class="sidebar__admin-link sidebar__logout" href="/marketplace/logout">
+                <span>{{ icon('logout', 17) }}</span>
+                <span>Выйти</span>
+            </a>
+        </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <div class="shell">
+        <header class="topbar">
+            <div class="topbar__left">
+                <button class="icon-btn topbar__menu" type="button" id="menuToggle" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false">
+                    {{ icon('menu', 20) }}
+                </button>
+                <nav class="crumbs" aria-label="Хлебные крошки">
+                    <a href="/marketplace/">Маркетплейсы</a>
+                    <span class="crumbs__sep">/</span>
+                    <span>{{ page_title }}</span>
+                </nav>
+            </div>
+            <div class="topbar__right">
+                <span class="topbar__pill">
+                    <span class="topbar__pill-dot"></span>
+                    Ozon Seller API
+                </span>
+                <span class="topbar__date">{{ today_label }}</span>
+                <a class="avatar avatar--top" href="/admin/" target="_blank" rel="noopener" title="Администрирование · {{ marketplace_user }}">
+                    {{ (marketplace_user or 'A')[:1]|upper }}
+                </a>
+            </div>
+        </header>
+
+        <main class="content">
+            {% if load_error %}
+            <div class="alert alert--danger" role="alert">
+                <span class="alert__icon">{{ icon('alert', 18) }}</span>
+                <span>{{ load_error }}</span>
+            </div>
+            {% endif %}
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer class="footer">
+            <span>BOEL Sync · Маркетплейсы</span>
+            <span>Данные Ozon Seller API · обновлено автоматически</span>
+        </footer>
+    </div>
+
+    <div class="mobile-scrim" id="mobileScrim"></div>
+    <script src="/static/marketplace/app.js?v={{ asset_version }}" defer></script>
+</body>
+</html>

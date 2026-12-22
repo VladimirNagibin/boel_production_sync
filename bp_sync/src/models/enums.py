@@ -338,6 +338,47 @@ class MarketplaceCategoryNodeTypeEnum(StrEnum):
         return display_name_map.get(value, "Неизвестно")
 
 
+class MarketProductStatusEnum(StrEnum):
+    """Основной статус карточки товара в кабинете маркетплейса.
+
+    Соответствует четырём вкладкам кабинета Ozon: «В продаже»,
+    «Готовы к продаже», «Сняты с продажи», «Архив». Ошибки и замечания
+    выносятся в отдельный подстатус MarketProductSubstatusEnum.
+    """
+
+    IN_SALE = "in_sale"
+    READY_FOR_SALE = "ready_for_sale"
+    REMOVED_FROM_SALE = "removed_from_sale"
+    ARCHIVED = "archived"
+
+    @classmethod
+    def get_display_name(cls, value: str) -> str:
+        """Возвращает человекочитаемый основной статус товара."""
+        display_name_map: dict[str, str] = {
+            "in_sale": "В продаже",
+            "ready_for_sale": "Готовы к продаже",
+            "removed_from_sale": "Сняты с продажи",
+            "archived": "Архив",
+        }
+        return display_name_map.get(value, "Неизвестно")
+
+
+class MarketProductSubstatusEnum(StrEnum):
+    """Подстатус карточки товара (ошибки и замечания площадки)."""
+
+    ERRORS = "errors"
+    NEEDS_REVISION = "needs_revision"
+
+    @classmethod
+    def get_display_name(cls, value: str) -> str:
+        """Возвращает человекочитаемый подстатус товара."""
+        display_name_map: dict[str, str] = {
+            "errors": "Ошибки",
+            "needs_revision": "На доработку",
+        }
+        return display_name_map.get(value, "Неизвестно")
+
+
 class MarketplaceSyncStatusEnum(StrEnum):
     """Статусы синхронизации заказа маркетплейса со сделкой."""
 
